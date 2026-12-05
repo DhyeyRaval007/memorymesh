@@ -1,5 +1,3 @@
-"""FastAPI application entrypoint."""
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -20,7 +18,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         description="Conflict-Aware Long-Term AI Memory System",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
     app.include_router(router)

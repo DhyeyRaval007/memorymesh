@@ -10,6 +10,15 @@ MemoryMesh is a conflict-aware, temporally grounded long-term memory system for 
 - **Vector Retrieval:** Chroma (`chromadb`)
 - **Structured Memory & Graph:** PostgreSQL 16 (SQLAlchemy 2.0)
 
+## Core API Endpoints
+- `GET /health` — Check database and LLM provider configuration
+- `POST /memories/ingest` — Extract atomic claims, resolve conflicts (`REPLACE` / `MODIFY` / `COEXIST` / `REJECT`), propagate dependency flags, and log provenance
+- `GET /memories` — Query memories with optional `status`, `subject`, and `as_of` temporal filters
+- `GET /memories/graph` — Inspect memory nodes and typed edges (`SUPERSEDES`, `CONTRADICTS`, `MODIFIES`, `DEPENDS_ON`, `CORROBORATES`) with optional `as_of` time-travel
+- `GET /memories/{memory_id}` — Full memory details with edges and provenance
+- `GET /memories/{memory_id}/provenance` — Chronological provenance audit trail
+- `POST /memories/{memory_id}/resolve-dependency` — Resolve a flagged `needs_review` dependent memory
+
 ## Local Setup (Windows / PowerShell)
 
 1. Activate the virtual environment:

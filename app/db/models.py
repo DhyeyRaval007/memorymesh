@@ -1,5 +1,3 @@
-"""Relational and graph ORM models for structured memory, edges, and provenance."""
-
 from datetime import datetime, timezone
 from enum import StrEnum
 from uuid import uuid4
@@ -12,12 +10,10 @@ from app.db.session import Base
 
 
 def utc_now() -> datetime:
-    """Return timezone-aware UTC timestamp."""
     return datetime.now(timezone.utc)
 
 
 def new_uuid() -> str:
-    """Return a string UUID4 identifier."""
     return str(uuid4())
 
 
@@ -44,14 +40,13 @@ class ProvenanceAction(StrEnum):
     COEXISTED = "COEXISTED"
     REJECTED = "REJECTED"
     FLAGGED = "FLAGGED"
+    RESOLVED = "RESOLVED"
 
 
 ContextDictType = JSON().with_variant(JSONB, "postgresql")
 
 
 class Memory(Base):
-    """Atomic memory unit with temporal validity, confidence, and context."""
-
     __tablename__ = "memories"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
@@ -90,8 +85,6 @@ class Memory(Base):
 
 
 class MemoryEdge(Base):
-    """Directed relationship between two memories in the memory graph."""
-
     __tablename__ = "memory_edges"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
@@ -121,8 +114,6 @@ class MemoryEdge(Base):
 
 
 class ProvenanceLog(Base):
-    """Audit trail recording source attribution and memory state transitions."""
-
     __tablename__ = "provenance_logs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)

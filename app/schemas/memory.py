@@ -1,50 +1,40 @@
-"""Pydantic v2 request, extraction, and response schemas."""
-
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class IngestRequest(BaseModel):
-    """Raw input payload submitted to the memory ingestion pipeline."""
-
-    text: str = Field(..., min_length=1, description="Natural-language text containing factual claims.")
+    text: str = Field(..., min_length=1)
     source_name: str = Field(default="user_input", min_length=1, max_length=255)
     source_reliability: float = Field(default=0.85, ge=0.0, le=1.0)
     context: dict[str, Any] = Field(default_factory=dict)
-    timestamp: datetime | None = Field(
-        default=None,
-        description="Optional event timestamp (UTC ISO-8601). Defaults to current UTC time.",
-    )
+    timestamp: datetime | None = Field(default=None)
 
 
 class ExtractedClaim(BaseModel):
-    """Atomic claim extracted from raw input text."""
-
-    subject: str = Field(..., description="Normalized snake_case entity or topic, e.g. 'server_a'.")
-    predicate: str = Field(..., description="Normalized snake_case relation or attribute, e.g. 'python_version'.")
-    object_value: str = Field(..., description="Value or target of the relation, e.g. 'Python 3.12'.")
-    claim_text: str = Field(..., description="Standalone canonical sentence expressing the fact.")
-    context: dict[str, str] = Field(
-        default_factory=dict,
-        description="Scope/context key-values such as env, region, team, or project.",
-    )
-    temporal_hint: str | None = Field(
-        default=None,
-        description="Optional temporal cue extracted from text, e.g. 'migrated', 'until 2025', 'currently'.",
-    )
+    subject: str
+    predicate: str
+    object_value: str
+    claim_text: str
+    context: dict[str, str] = Field(default_factory=dict)
+    temporal_hint: str | None = Field(default=None)
     confidence: float = Field(default=0.85, ge=0.0, le=1.0)
-    depends_on_subjects: list[str] = Field(
-        default_factory=list,
-        description="Optional subjects this claim logically depends on.",
-    )
+    depends_on_subjects: list[str] = Field(default_factory=list)
 
 
 class ExtractedClaimsBatch(BaseModel):
-    """Structured LLM output containing all atomic claims from an input."""
-
     claims: list[ExtractedClaim] = Field(default_factory=list)
+
+
+class ConflictDecision(BaseModel):
+    action: Literal["REPLACE", "MODIFY", "COEXIST", "REJECT"]
+    target_memory_id: str | None = Field(default=None)
+    reasoning: str
+    confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    refined_claim_text: str | None = Field(default=None)
+    refined_object_value: str | None = Field(default=None)
+    is_contradiction: bool = Field(default=False)
 
 
 class MemoryEdgeResponse(BaseModel):
@@ -100,6 +90,8 @@ class IngestedClaimResult(BaseModel):
     memory: MemoryResponse
     action_taken: str
     reasoning: str
+    affected_memory_ids: list[str] = Field(default_factory=list)
+    flagged_dependent_ids: list[str] = Field(default_factory=list)
 
 
 class IngestResponse(BaseModel):
@@ -107,3 +99,38 @@ class IngestResponse(BaseModel):
     source_name: str
     extracted_count: int
     results: list[IngestedClaimResult]
+
+
+class GraphNodeResponse(BaseModel):
+    id: str
+    subject: str
+    predicate: str
+    object_value: str
+    claim_text: str
+    context: dict[str, Any]
+    status: str
+    confidence: float
+    valid_from: datetime
+    valid_to: datetime | None
+    dependency_flag: bool
+
+
+class MemoryGraphResponse(BaseModel):
+    node_count: int
+    edge_count: int
+    as_of: datetime | None = None
+    nodes: list[GraphNodeResponse]
+    edges: list[MemoryEdgeResponse]
+
+
+class MemoryProvenanceHistoryResponse(BaseModel):
+    memory: MemoryResponse
+    provenance_logs: list[ProvenanceResponse]
+    outgoing_edges: list[MemoryEdgeResponse]
+    incoming_edges: list[MemoryEdgeResponse]
+
+
+class ResolveDependencyRequest(BaseModel):
+    new_status: Literal["active", "historical"] = "active"
+    reason: str = Field(default="Reviewed upstream dependency change.", min_length=1)
+    source_name: str = Field(default="reviewer", min_length=1, max_length=255)

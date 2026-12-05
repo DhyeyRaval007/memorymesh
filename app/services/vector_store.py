@@ -1,5 +1,3 @@
-"""Persistent Chroma vector store for semantic memory candidate retrieval."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,8 +11,6 @@ from app.config import get_settings
 
 @dataclass(frozen=True)
 class VectorMatch:
-    """Single semantic search hit returned from Chroma."""
-
     memory_id: str
     claim_text: str
     distance: float
@@ -28,7 +24,6 @@ def _flatten_metadata(
     confidence: float,
     context: dict[str, Any] | None = None,
 ) -> dict[str, str | float | int | bool]:
-    """Flatten memory attributes and context keys into Chroma-compatible scalar metadata."""
     meta: dict[str, str | float | int | bool] = {
         "subject": subject.lower(),
         "predicate": predicate.lower(),
@@ -43,8 +38,6 @@ def _flatten_metadata(
 
 
 class MemoryVectorStore:
-    """Wrapper around a persistent Chroma collection using LangChain Embeddings."""
-
     def __init__(
         self,
         embeddings: Embeddings,
@@ -71,7 +64,6 @@ class MemoryVectorStore:
         confidence: float,
         context: dict[str, Any] | None = None,
     ) -> None:
-        """Embed and upsert a single memory claim into Chroma."""
         vector = self._embeddings.embed_query(claim_text)
         metadata = _flatten_metadata(subject, predicate, status, confidence, context)
         self._collection.upsert(
@@ -82,7 +74,6 @@ class MemoryVectorStore:
         )
 
     def update_status(self, memory_id: str, status: str, confidence: float | None = None) -> None:
-        """Update status/confidence metadata on an existing Chroma entry."""
         existing = self._collection.get(ids=[memory_id], include=["metadatas"])
         metadatas = existing.get("metadatas") or []
         if not metadatas:
@@ -101,7 +92,6 @@ class MemoryVectorStore:
         subject: str | None = None,
         context_filter: dict[str, Any] | None = None,
     ) -> list[VectorMatch]:
-        """Search semantically similar memories with optional metadata filters."""
         total = self._collection.count()
         if total == 0:
             return []
@@ -146,5 +136,4 @@ class MemoryVectorStore:
         ]
 
     def count(self) -> int:
-        """Return total indexed memory count."""
         return self._collection.count()

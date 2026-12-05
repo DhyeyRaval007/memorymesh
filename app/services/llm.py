@@ -1,5 +1,3 @@
-"""LLM and embedding provider factory plus structured atomic claim extraction."""
-
 from __future__ import annotations
 
 import json
@@ -13,7 +11,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmb
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from app.config import get_settings
-from app.schemas.memory import ExtractedClaim, ExtractedClaimsBatch
+from app.schemas.memory import ConflictDecision, ExtractedClaim, ExtractedClaimsBatch
 
 _EXTRACTION_SYSTEM_PROMPT = """You are the Memory Extraction engine for MemoryMesh, a conflict-aware AI memory system.
 Given raw text and optional default context metadata, extract a list of atomic, standalone factual claims.
@@ -26,10 +24,30 @@ Guidelines:
 5. If a claim logically relies on another entity/subject mentioned in the text, list that normalized subject in `depends_on_subjects`.
 6. Ignore empty filler or purely conversational greetings with no factual content."""
 
+_CONFLICT_SYSTEM_PROMPT = """You are the Contradiction & Resolution Engine for MemoryMesh.
+Compare ONE incoming atomic claim against existing candidate memories and choose exactly one action:
+
+1. REPLACE:
+   - The new claim updates, supersedes, or replaces an existing active memory on the same subject/predicate and overlapping context (for example, a version upgrade, role change, status change, or corrected fact from an authoritative source).
+   - Set `target_memory_id` to the superseded memory's id.
+   - Set `is_contradiction=True` if the new claim directly contradicts the old state rather than being a routine update, or `False` for normal chronological state transitions like migrations.
+
+2. MODIFY:
+   - The new claim refines, narrows, or enriches an existing active memory without completely invalidating the core fact.
+   - Set `target_memory_id`, `refined_claim_text`, and `refined_object_value`.
+
+3. COEXIST:
+   - Use when the new claim applies to a different context/scope (e.g. env=staging vs env=production) and no candidate in an overlapping context conflicts with it, OR when it describes a separate non-conflicting attribute, OR represents an unresolved conflicting report from a comparable-reliability source that must remain visible as a disputed claim.
+   - Always compare against candidates sharing the same context first before deciding two memories have different contexts.
+   - Set `is_contradiction=True` and `target_memory_id` ONLY when it genuinely contradicts an active candidate in overlapping context; otherwise `is_contradiction=False`.
+
+4. REJECT:
+   - Use when the new claim is an exact or semantic duplicate of an existing active memory with no new information (`is_contradiction=False`), OR when a low-reliability source contradicts a well-established high-reliability memory (`is_contradiction=True`).
+   - Set `target_memory_id` to the existing memory it duplicates or contradicts."""
+
 
 @lru_cache(maxsize=1)
 def get_chat_model() -> BaseChatModel:
-    """Instantiate the configured chat model (Gemini or OpenAI)."""
     settings = get_settings()
     if settings.llm_provider == "gemini":
         if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
@@ -51,7 +69,6 @@ def get_chat_model() -> BaseChatModel:
 
 @lru_cache(maxsize=1)
 def get_embeddings() -> Embeddings:
-    """Instantiate the configured embedding model (Gemini or OpenAI)."""
     settings = get_settings()
     if settings.llm_provider == "gemini":
         if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
@@ -70,17 +87,38 @@ def get_embeddings() -> Embeddings:
 
 
 def extract_claims(text: str, default_context: dict[str, Any] | None = None) -> list[ExtractedClaim]:
-    """Use the configured LLM with structured output to extract atomic claims."""
     llm = get_chat_model().with_structured_output(ExtractedClaimsBatch)
     context_json = json.dumps(default_context or {}, ensure_ascii=True)
     result = llm.invoke(
         [
             SystemMessage(content=_EXTRACTION_SYSTEM_PROMPT),
-            HumanMessage(
-                content=f"Default context: {context_json}\n\nInput text:\n{text}"
-            ),
+            HumanMessage(content=f"Default context: {context_json}\n\nInput text:\n{text}"),
         ]
     )
     if isinstance(result, ExtractedClaimsBatch):
         return result.claims
     return ExtractedClaimsBatch.model_validate(result).claims
+
+
+def classify_conflict(
+    new_claim: ExtractedClaim,
+    source_name: str,
+    source_reliability: float,
+    candidates: list[dict[str, Any]],
+) -> ConflictDecision:
+    llm = get_chat_model().with_structured_output(ConflictDecision)
+    payload = {
+        "new_claim": new_claim.model_dump(),
+        "source_name": source_name,
+        "source_reliability": source_reliability,
+        "existing_candidates": candidates,
+    }
+    result = llm.invoke(
+        [
+            SystemMessage(content=_CONFLICT_SYSTEM_PROMPT),
+            HumanMessage(content=json.dumps(payload, ensure_ascii=True, default=str)),
+        ]
+    )
+    if isinstance(result, ConflictDecision):
+        return result
+    return ConflictDecision.model_validate(result)

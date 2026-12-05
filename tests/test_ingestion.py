@@ -1,5 +1,3 @@
-"""Day 1 unit and API integration tests (offline-safe via deterministic test doubles)."""
-
 from __future__ import annotations
 
 import hashlib
@@ -11,17 +9,15 @@ from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.routes import get_claim_extractor, get_vector_store
+from app.api.routes import get_claim_extractor, get_conflict_classifier, get_vector_store
 from app.db.models import EdgeType, MemoryStatus, ProvenanceAction
 from app.db.session import Base, create_db_engine, get_db
 from app.main import create_app
-from app.schemas.memory import ExtractedClaim
+from app.schemas.memory import ConflictDecision, ExtractedClaim
 from app.services.vector_store import MemoryVectorStore
 
 
 class DeterministicTestEmbeddings(Embeddings):
-    """Lightweight offline embedding function producing repeatable unit-length vectors."""
-
     def __init__(self, dim: int = 32) -> None:
         self._dim = dim
 
@@ -42,7 +38,6 @@ class DeterministicTestEmbeddings(Embeddings):
 
 
 def fake_extractor(text: str, default_context: dict) -> list[ExtractedClaim]:
-    """Deterministic claim extractor for Day 1 tests."""
     lowered = text.lower()
     if "python 3.10" in lowered:
         return [
@@ -79,6 +74,21 @@ def fake_extractor(text: str, default_context: dict) -> list[ExtractedClaim]:
     ]
 
 
+def fake_coexist_classifier(
+    new_claim: ExtractedClaim,
+    source_name: str,
+    source_reliability: float,
+    candidates: list[dict],
+) -> ConflictDecision:
+    return ConflictDecision(
+        action="COEXIST",
+        target_memory_id=None,
+        reasoning="Distinct entities coexist.",
+        confidence=0.9,
+        is_contradiction=False,
+    )
+
+
 @pytest.fixture()
 def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     db_path = tmp_path / "test_memorymesh.db"
@@ -103,6 +113,7 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_vector_store] = lambda: vector_store
     app.dependency_overrides[get_claim_extractor] = lambda: fake_extractor
+    app.dependency_overrides[get_conflict_classifier] = lambda: fake_coexist_classifier
 
     with TestClient(app) as test_client:
         yield test_client
@@ -153,7 +164,7 @@ def test_ingest_and_list_memories_with_dependency_edge(client: TestClient) -> No
     assert detail.status_code == 200
     detail_data = detail.json()
     assert len(detail_data["provenance_logs"]) == 1
-    assert detail_data["provenance_logs"][0]["action_taken"] == ProvenanceAction.CREATED.value
+    assert detail_data["provenance_logs"][0]["action_taken"] == ProvenanceAction.COEXISTED.value
     assert len(detail_data["outgoing_edges"]) == 1
     assert detail_data["outgoing_edges"][0]["relation_type"] == EdgeType.DEPENDS_ON.value
     assert detail_data["outgoing_edges"][0]["target_id"] == first_mem["id"]

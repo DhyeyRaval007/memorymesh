@@ -1,6 +1,6 @@
-"""FastAPI routes for Day 1: health, memory ingestion, and memory inspection."""
-
 from __future__ import annotations
+
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, text
@@ -9,27 +9,43 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.db.models import Memory
 from app.db.session import get_db
-from app.schemas.memory import IngestRequest, IngestResponse, MemoryDetailResponse, MemoryResponse
-from app.services.ingestion import ClaimExtractorFn, ingest_text
-from app.services.llm import extract_claims, get_embeddings
+from app.schemas.memory import (
+    IngestRequest,
+    IngestResponse,
+    MemoryDetailResponse,
+    MemoryGraphResponse,
+    MemoryProvenanceHistoryResponse,
+    MemoryResponse,
+    ResolveDependencyRequest,
+)
+from app.services.conflict_graph import ClaimExtractorFn, ConflictClassifierFn
+from app.services.graph_service import (
+    get_memory_graph,
+    get_memory_provenance,
+    query_memories,
+    resolve_dependency_flag,
+)
+from app.services.ingestion import ingest_text
+from app.services.llm import classify_conflict, extract_claims, get_embeddings
 from app.services.vector_store import MemoryVectorStore
 
 router = APIRouter()
 
 
 def get_vector_store() -> MemoryVectorStore:
-    """Dependency providing the persistent Chroma memory vector store."""
     return MemoryVectorStore(embeddings=get_embeddings())
 
 
 def get_claim_extractor() -> ClaimExtractorFn:
-    """Dependency providing the LLM claim extraction function."""
     return extract_claims
+
+
+def get_conflict_classifier() -> ConflictClassifierFn:
+    return classify_conflict
 
 
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)) -> dict:
-    """Check database connectivity and active LLM provider configuration."""
     settings = get_settings()
     db.execute(text("SELECT 1"))
     return {
@@ -46,34 +62,48 @@ def ingest_memory(
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
     extractor: ClaimExtractorFn = Depends(get_claim_extractor),
+    classifier: ConflictClassifierFn = Depends(get_conflict_classifier),
 ) -> IngestResponse:
-    """Extract atomic claims from raw text and store them with provenance."""
     try:
-        return ingest_text(db=db, vector_store=vector_store, payload=payload, extractor=extractor)
+        return ingest_text(
+            db=db,
+            vector_store=vector_store,
+            payload=payload,
+            extractor=extractor,
+            classifier=classifier,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/memories", response_model=list[MemoryResponse])
 def list_memories(
-    status: str | None = Query(default=None, description="Filter by status, e.g. active or historical."),
-    subject: str | None = Query(default=None, description="Filter by normalized subject."),
+    status: str | None = Query(default=None),
+    subject: str | None = Query(default=None),
+    as_of: datetime | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> list[MemoryResponse]:
-    """List stored memories with optional status and subject filters."""
-    stmt = select(Memory).order_by(Memory.created_at.desc()).limit(limit)
-    if status:
-        stmt = stmt.where(Memory.status == status)
-    if subject:
-        stmt = stmt.where(Memory.subject == "_".join(subject.strip().lower().split()))
-    rows = db.scalars(stmt).all()
-    return [MemoryResponse.model_validate(row) for row in rows]
+    return query_memories(db=db, status=status, subject=subject, as_of=as_of, limit=limit)
+
+
+@router.get("/memories/graph", response_model=MemoryGraphResponse)
+def read_memory_graph(
+    as_of: datetime | None = Query(default=None),
+    include_rejected: bool = Query(default=False),
+    subject: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> MemoryGraphResponse:
+    return get_memory_graph(
+        db=db,
+        as_of=as_of,
+        include_rejected=include_rejected,
+        subject=subject,
+    )
 
 
 @router.get("/memories/{memory_id}", response_model=MemoryDetailResponse)
 def get_memory_detail(memory_id: str, db: Session = Depends(get_db)) -> MemoryDetailResponse:
-    """Retrieve a single memory along with its provenance logs and graph edges."""
     stmt = (
         select(Memory)
         .where(Memory.id == memory_id)
@@ -87,3 +117,32 @@ def get_memory_detail(memory_id: str, db: Session = Depends(get_db)) -> MemoryDe
     if memory is None:
         raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
     return MemoryDetailResponse.model_validate(memory)
+
+
+@router.get("/memories/{memory_id}/provenance", response_model=MemoryProvenanceHistoryResponse)
+def read_memory_provenance(
+    memory_id: str,
+    db: Session = Depends(get_db),
+) -> MemoryProvenanceHistoryResponse:
+    history = get_memory_provenance(db=db, memory_id=memory_id)
+    if history is None:
+        raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
+    return history
+
+
+@router.post("/memories/{memory_id}/resolve-dependency", response_model=MemoryResponse)
+def resolve_dependency(
+    memory_id: str,
+    payload: ResolveDependencyRequest,
+    db: Session = Depends(get_db),
+    vector_store: MemoryVectorStore = Depends(get_vector_store),
+) -> MemoryResponse:
+    updated = resolve_dependency_flag(
+        db=db,
+        vector_store=vector_store,
+        memory_id=memory_id,
+        payload=payload,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
+    return updated
