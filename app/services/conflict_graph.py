@@ -18,6 +18,7 @@ ConflictClassifierFn = Callable[[ExtractedClaim, str, float, list[dict[str, Any]
 
 
 class IngestionGraphState(TypedDict):
+    workspace_id: str
     raw_input: str
     source_name: str
     source_reliability: float
@@ -56,6 +57,7 @@ def _link_extracted_dependencies(
     db: Session,
     memory: Memory,
     depends_on_subjects: list[str],
+    workspace_id: str,
 ) -> None:
     for dep_subject in depends_on_subjects:
         norm_dep = normalize_key(dep_subject)
@@ -63,7 +65,11 @@ def _link_extracted_dependencies(
             continue
         target = db.scalar(
             select(Memory)
-            .where(Memory.subject == norm_dep, Memory.status == MemoryStatus.ACTIVE.value)
+            .where(
+                Memory.workspace_id == workspace_id,
+                Memory.subject == norm_dep,
+                Memory.status == MemoryStatus.ACTIVE.value,
+            )
             .order_by(Memory.created_at.desc())
         )
         if target is not None:
@@ -165,6 +171,7 @@ def build_ingestion_graph(
 
     def retrieve_candidates_node(state: IngestionGraphState) -> dict[str, Any]:
         claim = state["current_claim"]
+        workspace_id = state["workspace_id"]
         assert claim is not None
 
         candidate_ids: list[str] = []
@@ -174,6 +181,7 @@ def build_ingestion_graph(
             query_text=claim.claim_text,
             top_k=5,
             status=MemoryStatus.ACTIVE.value,
+            workspace_id=workspace_id,
         ):
             if match.memory_id not in seen:
                 seen.add(match.memory_id)
@@ -181,6 +189,7 @@ def build_ingestion_graph(
 
         subject_rows = db.scalars(
             select(Memory).where(
+                Memory.workspace_id == workspace_id,
                 Memory.subject == claim.subject,
                 Memory.status.in_(
                     [
@@ -198,7 +207,12 @@ def build_ingestion_graph(
 
         candidates: list[dict[str, Any]] = []
         if candidate_ids:
-            rows = db.scalars(select(Memory).where(Memory.id.in_(candidate_ids))).all()
+            rows = db.scalars(
+                select(Memory).where(
+                    Memory.workspace_id == workspace_id,
+                    Memory.id.in_(candidate_ids),
+                )
+            ).all()
             for row in rows:
                 if row.status in (
                     MemoryStatus.ACTIVE.value,
@@ -249,6 +263,7 @@ def build_ingestion_graph(
     def apply_resolution_node(state: IngestionGraphState) -> dict[str, Any]:
         claim = state["current_claim"]
         decision = state["decision"]
+        workspace_id = state["workspace_id"]
         assert claim is not None and decision is not None
 
         event_time = state["event_time"]
@@ -296,6 +311,7 @@ def build_ingestion_graph(
             invalidated_ids.append(target.id)
 
             new_memory = Memory(
+                workspace_id=workspace_id,
                 subject=claim.subject,
                 predicate=claim.predicate,
                 object_value=claim.object_value.strip(),
@@ -357,6 +373,7 @@ def build_ingestion_graph(
             invalidated_ids.append(target.id)
 
             new_memory = Memory(
+                workspace_id=workspace_id,
                 subject=claim.subject,
                 predicate=claim.predicate,
                 object_value=(decision.refined_object_value or claim.object_value).strip(),
@@ -388,6 +405,7 @@ def build_ingestion_graph(
         elif action == "REJECT":
             assert target is not None
             new_memory = Memory(
+                workspace_id=workspace_id,
                 subject=claim.subject,
                 predicate=claim.predicate,
                 object_value=claim.object_value.strip(),
@@ -434,6 +452,7 @@ def build_ingestion_graph(
             )
             new_status = MemoryStatus.DISPUTED.value if is_disputed else MemoryStatus.ACTIVE.value
             new_memory = Memory(
+                workspace_id=workspace_id,
                 subject=claim.subject,
                 predicate=claim.predicate,
                 object_value=claim.object_value.strip(),
@@ -473,7 +492,7 @@ def build_ingestion_graph(
             )
 
         if new_memory.status != MemoryStatus.REJECTED.value:
-            _link_extracted_dependencies(db, new_memory, claim.depends_on_subjects)
+            _link_extracted_dependencies(db, new_memory, claim.depends_on_subjects, workspace_id)
 
         db.add(
             ProvenanceLog(
@@ -497,6 +516,7 @@ def build_ingestion_graph(
                 predicate=new_memory.predicate,
                 status=new_memory.status,
                 confidence=new_memory.confidence,
+                workspace_id=workspace_id,
                 context=new_memory.context,
             )
 

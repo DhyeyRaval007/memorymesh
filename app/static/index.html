@@ -80,10 +80,11 @@
       <span class="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">MemoryMesh</span>
       <span class="text-slate-300 dark:text-slate-700">/</span>
       <span class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">Conflict &amp; Temporal Memory Workbench</span>
+      <button id="workspace-badge" onclick="rotateWorkspace()" title="Isolated browser workspace (click to start a fresh session)" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition"></button>
     </div>
     <div class="flex items-center gap-2">
       <button onclick="runDemo(false)" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-2xs transition">Load Sample</button>
-      <button onclick="runDemo(true)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-xs font-medium text-white shadow-xs transition">Run via Gemini</button>
+      <button id="live-demo-btn" onclick="runDemo(true)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-xs font-medium text-white shadow-xs transition">Run via Gemini</button>
       <button onclick="resetAll()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-900 text-xs text-slate-600 dark:text-slate-400 transition">Clear</button>
       <button id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition">
         <svg id="icon-moon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
@@ -342,6 +343,36 @@
     let graphLayoutMode = "breadthfirst";
     let lastGraphData = { nodes: [], edges: [] };
     let timelineSteps = [];
+
+    function getWorkspaceId() {
+      let ws = localStorage.getItem("memorymesh-workspace");
+      if (!ws) {
+        ws = "ws-" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("memorymesh-workspace", ws);
+      }
+      return ws;
+    }
+
+    function renderWorkspaceBadge() {
+      document.getElementById("workspace-badge").textContent = getWorkspaceId();
+    }
+
+    function rotateWorkspace() {
+      const next = "ws-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem("memorymesh-workspace", next);
+      renderWorkspaceBadge();
+      resolutionFeed = [];
+      closeNodeInspector();
+      renderResolutionFeed();
+      setBanner(`Switched to ${next}`);
+      setAsOf("");
+    }
+
+    function apiFetch(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      headers.set("X-Workspace-Id", getWorkspaceId());
+      return fetch(url, { ...options, headers });
+    }
 
     function actionBadgeClass(action) {
       if (action === "REPLACE") return "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800";
@@ -654,7 +685,7 @@
       const params = new URLSearchParams({ include_rejected: includeRejected ? "true" : "false" });
       if (asOf) params.set("as_of", asOf);
 
-      const res = await fetch(`/memories/graph?${params.toString()}`);
+      const res = await apiFetch(`/memories/graph?${params.toString()}`);
       const data = await res.json();
       lastGraphData = data;
       document.getElementById("cy-empty").classList.toggle("hidden", data.nodes.length > 0);
@@ -807,7 +838,7 @@
     async function inspectNode(memoryId) {
       selectedMemoryId = memoryId;
       switchTab("inspect");
-      const res = await fetch(`/memories/${memoryId}/provenance`);
+      const res = await apiFetch(`/memories/${memoryId}/provenance`);
       if (!res.ok) return;
       const data = await res.json();
       const m = data.memory;
@@ -870,7 +901,7 @@
 
     async function resolveSelectedDependency() {
       if (!selectedMemoryId) return;
-      await fetch(`/memories/${selectedMemoryId}/resolve-dependency`, {
+      await apiFetch(`/memories/${selectedMemoryId}/resolve-dependency`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -893,7 +924,7 @@
 
         if (!useLive) {
           setBanner("Loading sample scenario...", true);
-          const res = await fetch("/demo/run", {
+          const res = await apiFetch("/demo/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ reset_first: true, use_live_llm: false }),
@@ -912,18 +943,18 @@
         }
 
         setBanner("Resetting store...", true, 5);
-        await fetch("/demo/reset", { method: "POST" });
+        await apiFetch("/demo/reset", { method: "POST" });
         document.getElementById("as-of-input").value = "";
         await loadGraph();
 
-        const stepsRes = await fetch("/demo/steps");
+        const stepsRes = await apiFetch("/demo/steps");
         const steps = await stepsRes.json();
 
         for (let i = 0; i < steps.length; i++) {
           const s = steps[i];
           const pct = Math.round(((i + 0.5) / steps.length) * 100);
           setBanner(`Step ${i + 1}/${steps.length}: ${s.text}`, true, pct);
-          const res = await fetch("/memories/ingest", {
+          const res = await apiFetch("/memories/ingest", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -949,7 +980,7 @@
     }
 
     async function resetAll() {
-      await fetch("/demo/reset", { method: "POST" });
+      await apiFetch("/demo/reset", { method: "POST" });
       resolutionFeed = [];
       closeNodeInspector();
       renderResolutionFeed();
@@ -965,7 +996,7 @@
       const context = parseContextInput(document.getElementById("ingest-ctx").value);
 
       setBanner("Ingesting claim...", true);
-      const res = await fetch("/memories/ingest", {
+      const res = await apiFetch("/memories/ingest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, source_name: sourceName, source_reliability: reliability, context }),
@@ -1008,7 +1039,7 @@
       };
 
       setBanner("Querying...", true);
-      const res = await fetch("/query/compare", {
+      const res = await apiFetch("/query/compare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1093,7 +1124,19 @@
       }
     });
 
+    async function loadHealth() {
+      const res = await apiFetch("/health");
+      if (!res.ok) return;
+      const data = await res.json();
+      const liveBtn = document.getElementById("live-demo-btn");
+      if (!data.llm_key_configured) {
+        liveBtn.title = "Server API key not configured; Load Sample still works offline.";
+      }
+    }
+
+    renderWorkspaceBadge();
     applyTheme(localStorage.getItem("memorymesh-theme") || "light");
+    loadHealth();
     loadGraph();
     loadEvalSummary();
   </script>

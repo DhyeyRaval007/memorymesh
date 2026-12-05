@@ -150,6 +150,15 @@ memorymesh/
 docker compose up --build
 ```
 
+### Production Deployment (Render Blueprint)
+
+MemoryMesh includes a [render.yaml](render.yaml) blueprint configured for Docker + managed PostgreSQL, browser session isolation (`X-Workspace-Id`), per-IP rate limiting (`RATE_LIMIT_PER_MINUTE`), and automatic Chroma vector re-sync from PostgreSQL on container restart:
+
+1. Push the repository to GitHub.
+2. In Render, choose **New + $\rightarrow$ Blueprint**, connect this repository, and apply `render.yaml`.
+3. Add `GEMINI_API_KEY` when prompted for the secret environment variable.
+4. Once live, every browser visitor gets an isolated workspace session (`ws-...`), and `/health` reports database & LLM status.
+
 ---
 
 ## Conflict Demo Walkthrough

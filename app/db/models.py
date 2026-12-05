@@ -50,6 +50,7 @@ class Memory(Base):
     __tablename__ = "memories"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    workspace_id: Mapped[str] = mapped_column(String(64), index=True, default="default")
     subject: Mapped[str] = mapped_column(String(255), index=True)
     predicate: Mapped[str] = mapped_column(String(255), index=True)
     object_value: Mapped[str] = mapped_column(Text)

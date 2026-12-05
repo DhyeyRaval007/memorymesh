@@ -1,0 +1,29 @@
+databases:
+  - name: memorymesh-db
+    databaseName: memorymesh
+    user: memorymesh
+    plan: free
+
+services:
+  - type: web
+    name: memorymesh
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_EMBED_MODEL
+        value: models/gemini-embedding-001
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "40"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: memorymesh-db
+          property: connectionString

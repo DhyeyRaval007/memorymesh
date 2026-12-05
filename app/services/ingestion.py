@@ -20,6 +20,7 @@ def ingest_text(
     payload: IngestRequest,
     extractor: ClaimExtractorFn,
     classifier: ConflictClassifierFn,
+    workspace_id: str = "default",
 ) -> IngestResponse:
     event_time = ensure_utc(payload.timestamp) if payload.timestamp else datetime.now(timezone.utc)
 
@@ -31,6 +32,7 @@ def ingest_text(
     )
     final_state = workflow.invoke(
         {
+            "workspace_id": workspace_id,
             "raw_input": payload.text,
             "source_name": payload.source_name,
             "source_reliability": payload.source_reliability,

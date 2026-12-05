@@ -26,6 +26,7 @@ AnswerSynthesizerFn = Callable[[str, list[dict[str, Any]], str | None], str]
 
 
 class RetrievalGraphState(TypedDict):
+    workspace_id: str
     question: str
     context_filter: dict[str, Any]
     as_of: datetime | None
@@ -84,6 +85,7 @@ def build_retrieval_graph(
         return {"context_filter": inferred_ctx}
 
     def retrieve_and_rank_node(state: RetrievalGraphState) -> dict[str, Any]:
+        workspace_id = state["workspace_id"]
         question = state["question"]
         ctx_filter = state["context_filter"]
         as_of = state["as_of"]
@@ -93,11 +95,14 @@ def build_retrieval_graph(
         vector_hits = vector_store.search(
             query_text=question,
             top_k=max(top_k * 3, 15),
+            workspace_id=workspace_id,
         )
         distance_by_id = {hit.memory_id: hit.distance for hit in vector_hits}
 
         all_memories = db.scalars(
-            select(Memory).options(
+            select(Memory)
+            .where(Memory.workspace_id == workspace_id)
+            .options(
                 selectinload(Memory.outgoing_edges),
                 selectinload(Memory.incoming_edges),
             )
@@ -228,6 +233,7 @@ def query_memorymesh(
     vector_store: MemoryVectorStore,
     payload: QueryRequest,
     synthesizer: AnswerSynthesizerFn,
+    workspace_id: str = "default",
 ) -> QueryResponse:
     started = time.perf_counter()
     workflow = build_retrieval_graph(
@@ -237,6 +243,7 @@ def query_memorymesh(
     )
     final_state = workflow.invoke(
         {
+            "workspace_id": workspace_id,
             "question": payload.question,
             "context_filter": payload.context,
             "as_of": payload.as_of,
@@ -264,9 +271,10 @@ def run_naive_rag(
     question: str,
     top_k: int,
     synthesizer: AnswerSynthesizerFn,
+    workspace_id: str = "default",
 ) -> NaiveQueryResult:
     started = time.perf_counter()
-    hits = vector_store.search(query_text=question, top_k=top_k)
+    hits = vector_store.search(query_text=question, top_k=top_k, workspace_id=workspace_id)
     evidence = [
         {
             "id": hit.memory_id,
@@ -292,18 +300,21 @@ def compare_retrieval(
     vector_store: MemoryVectorStore,
     payload: QueryRequest,
     synthesizer: AnswerSynthesizerFn,
+    workspace_id: str = "default",
 ) -> QueryCompareResponse:
     mm_result = query_memorymesh(
         db=db,
         vector_store=vector_store,
         payload=payload,
         synthesizer=synthesizer,
+        workspace_id=workspace_id,
     )
     naive_result = run_naive_rag(
         vector_store=vector_store,
         question=payload.question,
         top_k=payload.top_k,
         synthesizer=synthesizer,
+        workspace_id=workspace_id,
     )
     return QueryCompareResponse(
         question=payload.question,

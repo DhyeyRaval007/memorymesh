@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import Memory, MemoryEdge, ProvenanceLog
@@ -255,21 +255,32 @@ def demo_classifier(
     )
 
 
-def reset_memory_store(db: Session, vector_store: MemoryVectorStore) -> None:
-    db.execute(delete(ProvenanceLog))
-    db.execute(delete(MemoryEdge))
-    db.execute(delete(Memory))
-    db.commit()
-    vector_store.reset()
+def reset_memory_store(
+    db: Session,
+    vector_store: MemoryVectorStore,
+    workspace_id: str = "default",
+) -> None:
+    mem_ids = db.scalars(select(Memory.id).where(Memory.workspace_id == workspace_id)).all()
+    if mem_ids:
+        db.execute(delete(ProvenanceLog).where(ProvenanceLog.memory_id.in_(mem_ids)))
+        db.execute(
+            delete(MemoryEdge).where(
+                or_(MemoryEdge.source_id.in_(mem_ids), MemoryEdge.target_id.in_(mem_ids))
+            )
+        )
+        db.execute(delete(Memory).where(Memory.workspace_id == workspace_id))
+        db.commit()
+    vector_store.delete_workspace(workspace_id)
 
 
 def run_conflict_demo(
     db: Session,
     vector_store: MemoryVectorStore,
     payload: DemoRunRequest,
+    workspace_id: str = "default",
 ) -> DemoRunResponse:
     if payload.reset_first:
-        reset_memory_store(db, vector_store)
+        reset_memory_store(db, vector_store, workspace_id=workspace_id)
 
     extractor = extract_claims if payload.use_live_llm else demo_extractor
     classifier = classify_conflict if payload.use_live_llm else demo_classifier
@@ -289,6 +300,7 @@ def run_conflict_demo(
             payload=ingest_req,
             extractor=extractor,
             classifier=classifier,
+            workspace_id=workspace_id,
         )
         steps.append(
             DemoStepResult(
@@ -302,7 +314,7 @@ def run_conflict_demo(
             )
         )
 
-    graph = get_memory_graph(db=db, include_rejected=True)
+    graph = get_memory_graph(db=db, include_rejected=True, workspace_id=workspace_id)
     return DemoRunResponse(
         steps_executed=len(steps),
         mode="live_llm" if payload.use_live_llm else "deterministic",

@@ -22,9 +22,11 @@ def _flatten_metadata(
     predicate: str,
     status: str,
     confidence: float,
+    workspace_id: str = "default",
     context: dict[str, Any] | None = None,
 ) -> dict[str, str | float | int | bool]:
     meta: dict[str, str | float | int | bool] = {
+        "workspace_id": workspace_id,
         "subject": subject.lower(),
         "predicate": predicate.lower(),
         "status": status,
@@ -62,10 +64,18 @@ class MemoryVectorStore:
         predicate: str,
         status: str,
         confidence: float,
+        workspace_id: str = "default",
         context: dict[str, Any] | None = None,
     ) -> None:
         vector = self._embeddings.embed_query(claim_text)
-        metadata = _flatten_metadata(subject, predicate, status, confidence, context)
+        metadata = _flatten_metadata(
+            subject,
+            predicate,
+            status,
+            confidence,
+            workspace_id=workspace_id,
+            context=context,
+        )
         self._collection.upsert(
             ids=[memory_id],
             embeddings=[vector],
@@ -90,13 +100,14 @@ class MemoryVectorStore:
         top_k: int = 5,
         status: str | None = None,
         subject: str | None = None,
+        workspace_id: str = "default",
         context_filter: dict[str, Any] | None = None,
     ) -> list[VectorMatch]:
         total = self._collection.count()
         if total == 0:
             return []
 
-        clauses: list[dict[str, Any]] = []
+        clauses: list[dict[str, Any]] = [{"workspace_id": workspace_id}]
         if status:
             clauses.append({"status": status})
         if subject:
@@ -106,11 +117,7 @@ class MemoryVectorStore:
                 if value is not None:
                     clauses.append({f"ctx_{key}": str(value).lower()})
 
-        where: dict[str, Any] | None = None
-        if len(clauses) == 1:
-            where = clauses[0]
-        elif len(clauses) > 1:
-            where = {"$and": clauses}
+        where: dict[str, Any] = clauses[0] if len(clauses) == 1 else {"$and": clauses}
 
         query_vec = self._embeddings.embed_query(query_text)
         result = self._collection.query(
@@ -134,6 +141,17 @@ class MemoryVectorStore:
             )
             for mem_id, doc, meta, dist in zip(ids, docs, metas, dists)
         ]
+
+    def existing_ids(self) -> set[str]:
+        if self._collection.count() == 0:
+            return set()
+        result = self._collection.get(include=[])
+        return set(result.get("ids") or [])
+
+    def delete_workspace(self, workspace_id: str) -> None:
+        if self._collection.count() == 0:
+            return
+        self._collection.delete(where={"workspace_id": workspace_id})
 
     def count(self) -> int:
         return self._collection.count()

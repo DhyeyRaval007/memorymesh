@@ -66,6 +66,7 @@ class MemoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    workspace_id: str = "default"
     subject: str
     predicate: str
     object_value: str
@@ -103,6 +104,7 @@ class IngestResponse(BaseModel):
 
 class GraphNodeResponse(BaseModel):
     id: str
+    workspace_id: str = "default"
     subject: str
     predicate: str
     object_value: str

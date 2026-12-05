@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from functools import lru_cache
 from typing import Any
@@ -54,6 +55,33 @@ Rules:
 4. Be concise, accurate, and cite memory IDs or sources when helpful. If no relevant memories exist, say so clearly."""
 
 
+class LocalHashEmbeddings(Embeddings):
+    def __init__(self, dim: int = 128) -> None:
+        self._dim = dim
+
+    def _embed(self, text: str) -> list[float]:
+        vec = [0.0] * self._dim
+        for token in text.lower().split():
+            digest = hashlib.sha256(token.encode("utf-8")).digest()
+            idx = int.from_bytes(digest[:2], "big") % self._dim
+            vec[idx] += 1.0
+        norm = sum(v * v for v in vec) ** 0.5 or 1.0
+        return [v / norm for v in vec]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed(text)
+
+
+def has_configured_llm_key() -> bool:
+    settings = get_settings()
+    if settings.llm_provider == "gemini":
+        return bool(settings.gemini_api_key and settings.gemini_api_key != "your_gemini_api_key_here")
+    return bool(settings.openai_api_key)
+
+
 @lru_cache(maxsize=1)
 def get_chat_model() -> BaseChatModel:
     settings = get_settings()
@@ -79,19 +107,19 @@ def get_chat_model() -> BaseChatModel:
 def get_embeddings() -> Embeddings:
     settings = get_settings()
     if settings.llm_provider == "gemini":
-        if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
-            raise ValueError("GEMINI_API_KEY is not configured in .env.")
-        return GoogleGenerativeAIEmbeddings(
-            model=settings.gemini_embed_model,
-            google_api_key=settings.gemini_api_key,
-        )
+        if settings.gemini_api_key and settings.gemini_api_key != "your_gemini_api_key_here":
+            return GoogleGenerativeAIEmbeddings(
+                model=settings.gemini_embed_model,
+                google_api_key=settings.gemini_api_key,
+            )
+        return LocalHashEmbeddings()
 
-    if not settings.openai_api_key:
-        raise ValueError("OPENAI_API_KEY is not configured in .env.")
-    return OpenAIEmbeddings(
-        model=settings.openai_embed_model,
-        api_key=settings.openai_api_key,
-    )
+    if settings.openai_api_key:
+        return OpenAIEmbeddings(
+            model=settings.openai_embed_model,
+            api_key=settings.openai_api_key,
+        )
+    return LocalHashEmbeddings()
 
 
 def extract_claims(text: str, default_context: dict[str, Any] | None = None) -> list[ExtractedClaim]:
@@ -132,6 +160,11 @@ def classify_conflict(
     return ConflictDecision.model_validate(result)
 
 
+def _deterministic_synthesis(evidence: list[dict[str, Any]]) -> str:
+    parts = [f"[{item['status']}] {item['claim_text']}" for item in evidence]
+    return " | ".join(parts)
+
+
 def synthesize_answer(
     question: str,
     evidence: list[dict[str, Any]],
@@ -139,19 +172,24 @@ def synthesize_answer(
 ) -> str:
     if not evidence:
         return "No matching memories were found for that query and context."
-    llm = get_chat_model()
-    payload = {
-        "question": question,
-        "as_of": as_of,
-        "memories": evidence,
-    }
-    response = llm.invoke(
-        [
-            SystemMessage(content=_SYNTHESIS_SYSTEM_PROMPT),
-            HumanMessage(content=json.dumps(payload, ensure_ascii=True, default=str)),
-        ]
-    )
-    content = getattr(response, "content", response)
-    if isinstance(content, list):
-        return " ".join(str(part) for part in content).strip()
-    return str(content).strip()
+    if not has_configured_llm_key():
+        return _deterministic_synthesis(evidence)
+    try:
+        llm = get_chat_model()
+        payload = {
+            "question": question,
+            "as_of": as_of,
+            "memories": evidence,
+        }
+        response = llm.invoke(
+            [
+                SystemMessage(content=_SYNTHESIS_SYSTEM_PROMPT),
+                HumanMessage(content=json.dumps(payload, ensure_ascii=True, default=str)),
+            ]
+        )
+        content = getattr(response, "content", response)
+        if isinstance(content, list):
+            return " ".join(str(part) for part in content).strip()
+        return str(content).strip()
+    except Exception:
+        return _deterministic_synthesis(evidence)

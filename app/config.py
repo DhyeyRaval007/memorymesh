@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     chroma_persist_dir: str = "./chroma_db"
     chroma_collection: str = "memorymesh_claims"
 
+    cors_origins: str = "*"
+    rate_limit_per_minute: int = 40
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

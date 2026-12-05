@@ -34,8 +34,15 @@ from app.services.graph_service import (
     resolve_dependency_flag,
 )
 from app.services.ingestion import ingest_text
-from app.services.llm import classify_conflict, extract_claims, get_embeddings, synthesize_answer
+from app.services.llm import (
+    classify_conflict,
+    extract_claims,
+    get_embeddings,
+    has_configured_llm_key,
+    synthesize_answer,
+)
 from app.services.retrieval_graph import AnswerSynthesizerFn, compare_retrieval, query_memorymesh
+from app.services.security import enforce_rate_limit, get_workspace_id
 from app.services.vector_store import MemoryVectorStore
 from demo.conflict_scenario import CONFLICT_DEMO_STEPS, reset_memory_store, run_conflict_demo
 from eval.run_eval import REPORT_PATH, run_evaluation
@@ -72,14 +79,21 @@ def health_check(db: Session = Depends(get_db)) -> dict:
     return {
         "status": "ok",
         "app": settings.app_name,
+        "env": settings.app_env,
         "llm_provider": settings.llm_provider,
+        "llm_key_configured": has_configured_llm_key(),
         "database_dialect": db.bind.dialect.name if db.bind else "unknown",
     }
 
 
-@router.post("/memories/ingest", response_model=IngestResponse)
+@router.post(
+    "/memories/ingest",
+    response_model=IngestResponse,
+    dependencies=[Depends(enforce_rate_limit)],
+)
 def ingest_memory(
     payload: IngestRequest,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
     extractor: ClaimExtractorFn = Depends(get_claim_extractor),
@@ -92,6 +106,7 @@ def ingest_memory(
             payload=payload,
             extractor=extractor,
             classifier=classifier,
+            workspace_id=workspace_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -103,9 +118,17 @@ def list_memories(
     subject: str | None = Query(default=None),
     as_of: datetime | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
 ) -> list[MemoryResponse]:
-    return query_memories(db=db, status=status, subject=subject, as_of=as_of, limit=limit)
+    return query_memories(
+        db=db,
+        status=status,
+        subject=subject,
+        as_of=as_of,
+        limit=limit,
+        workspace_id=workspace_id,
+    )
 
 
 @router.get("/memories/graph", response_model=MemoryGraphResponse)
@@ -113,6 +136,7 @@ def read_memory_graph(
     as_of: datetime | None = Query(default=None),
     include_rejected: bool = Query(default=False),
     subject: str | None = Query(default=None),
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
 ) -> MemoryGraphResponse:
     return get_memory_graph(
@@ -120,14 +144,19 @@ def read_memory_graph(
         as_of=as_of,
         include_rejected=include_rejected,
         subject=subject,
+        workspace_id=workspace_id,
     )
 
 
 @router.get("/memories/{memory_id}", response_model=MemoryDetailResponse)
-def get_memory_detail(memory_id: str, db: Session = Depends(get_db)) -> MemoryDetailResponse:
+def get_memory_detail(
+    memory_id: str,
+    workspace_id: str = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
+) -> MemoryDetailResponse:
     stmt = (
         select(Memory)
-        .where(Memory.id == memory_id)
+        .where(Memory.id == memory_id, Memory.workspace_id == workspace_id)
         .options(
             selectinload(Memory.provenance_logs),
             selectinload(Memory.outgoing_edges),
@@ -143,9 +172,10 @@ def get_memory_detail(memory_id: str, db: Session = Depends(get_db)) -> MemoryDe
 @router.get("/memories/{memory_id}/provenance", response_model=MemoryProvenanceHistoryResponse)
 def read_memory_provenance(
     memory_id: str,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
 ) -> MemoryProvenanceHistoryResponse:
-    history = get_memory_provenance(db=db, memory_id=memory_id)
+    history = get_memory_provenance(db=db, memory_id=memory_id, workspace_id=workspace_id)
     if history is None:
         raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
     return history
@@ -155,6 +185,7 @@ def read_memory_provenance(
 def resolve_dependency(
     memory_id: str,
     payload: ResolveDependencyRequest,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
 ) -> MemoryResponse:
@@ -163,15 +194,21 @@ def resolve_dependency(
         vector_store=vector_store,
         memory_id=memory_id,
         payload=payload,
+        workspace_id=workspace_id,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
     return updated
 
 
-@router.post("/query", response_model=QueryResponse)
+@router.post(
+    "/query",
+    response_model=QueryResponse,
+    dependencies=[Depends(enforce_rate_limit)],
+)
 def query_memories_endpoint(
     payload: QueryRequest,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
     synthesizer: AnswerSynthesizerFn = Depends(get_answer_synthesizer),
@@ -182,14 +219,20 @@ def query_memories_endpoint(
             vector_store=vector_store,
             payload=payload,
             synthesizer=synthesizer,
+            workspace_id=workspace_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/query/compare", response_model=QueryCompareResponse)
+@router.post(
+    "/query/compare",
+    response_model=QueryCompareResponse,
+    dependencies=[Depends(enforce_rate_limit)],
+)
 def compare_query_endpoint(
     payload: QueryRequest,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
     synthesizer: AnswerSynthesizerFn = Depends(get_answer_synthesizer),
@@ -200,6 +243,7 @@ def compare_query_endpoint(
             vector_store=vector_store,
             payload=payload,
             synthesizer=synthesizer,
+            workspace_id=workspace_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -220,25 +264,40 @@ def get_demo_steps() -> list[dict]:
     ]
 
 
-@router.post("/demo/run", response_model=DemoRunResponse)
+@router.post(
+    "/demo/run",
+    response_model=DemoRunResponse,
+    dependencies=[Depends(enforce_rate_limit)],
+)
 def run_demo_endpoint(
     payload: DemoRunRequest,
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
 ) -> DemoRunResponse:
     try:
-        return run_conflict_demo(db=db, vector_store=vector_store, payload=payload)
+        return run_conflict_demo(
+            db=db,
+            vector_store=vector_store,
+            payload=payload,
+            workspace_id=workspace_id,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/demo/reset")
 def reset_demo_endpoint(
+    workspace_id: str = Depends(get_workspace_id),
     db: Session = Depends(get_db),
     vector_store: MemoryVectorStore = Depends(get_vector_store),
 ) -> dict:
-    reset_memory_store(db=db, vector_store=vector_store)
-    return {"status": "reset", "message": "All memories, edges, provenance logs, and vectors cleared."}
+    reset_memory_store(db=db, vector_store=vector_store, workspace_id=workspace_id)
+    return {
+        "status": "reset",
+        "workspace_id": workspace_id,
+        "message": "Workspace memories, edges, provenance logs, and vectors cleared.",
+    }
 
 
 @router.get("/eval/latest")

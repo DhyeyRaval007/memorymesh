@@ -37,8 +37,13 @@ def query_memories(
     subject: str | None = None,
     as_of: datetime | None = None,
     limit: int = 50,
+    workspace_id: str = "default",
 ) -> list[MemoryResponse]:
-    stmt = select(Memory).order_by(Memory.created_at.desc())
+    stmt = (
+        select(Memory)
+        .where(Memory.workspace_id == workspace_id)
+        .order_by(Memory.created_at.desc())
+    )
     if subject:
         stmt = stmt.where(Memory.subject == normalize_key(subject))
     if status and as_of is None:
@@ -58,8 +63,13 @@ def get_memory_graph(
     as_of: datetime | None = None,
     include_rejected: bool = False,
     subject: str | None = None,
+    workspace_id: str = "default",
 ) -> MemoryGraphResponse:
-    stmt = select(Memory).order_by(Memory.created_at.asc())
+    stmt = (
+        select(Memory)
+        .where(Memory.workspace_id == workspace_id)
+        .order_by(Memory.created_at.asc())
+    )
     if subject:
         stmt = stmt.where(Memory.subject == normalize_key(subject))
 
@@ -98,16 +108,17 @@ def get_memory_graph(
             )
         )
 
-    edge_stmt = select(MemoryEdge).order_by(MemoryEdge.created_at.asc())
-    all_edges = db.scalars(edge_stmt).all()
     visible_edges: list[MemoryEdgeResponse] = []
-
-    for edge in all_edges:
-        if edge.source_id not in visible_ids or edge.target_id not in visible_ids:
-            continue
-        if as_of is not None and ensure_utc(edge.created_at) > ensure_utc(as_of):
-            continue
-        visible_edges.append(MemoryEdgeResponse.model_validate(edge))
+    if visible_ids:
+        edge_stmt = (
+            select(MemoryEdge)
+            .where(MemoryEdge.source_id.in_(visible_ids), MemoryEdge.target_id.in_(visible_ids))
+            .order_by(MemoryEdge.created_at.asc())
+        )
+        for edge in db.scalars(edge_stmt).all():
+            if as_of is not None and ensure_utc(edge.created_at) > ensure_utc(as_of):
+                continue
+            visible_edges.append(MemoryEdgeResponse.model_validate(edge))
 
     return MemoryGraphResponse(
         node_count=len(nodes),
@@ -118,10 +129,14 @@ def get_memory_graph(
     )
 
 
-def get_memory_provenance(db: Session, memory_id: str) -> MemoryProvenanceHistoryResponse | None:
+def get_memory_provenance(
+    db: Session,
+    memory_id: str,
+    workspace_id: str = "default",
+) -> MemoryProvenanceHistoryResponse | None:
     stmt = (
         select(Memory)
-        .where(Memory.id == memory_id)
+        .where(Memory.id == memory_id, Memory.workspace_id == workspace_id)
         .options(
             selectinload(Memory.provenance_logs),
             selectinload(Memory.outgoing_edges),
@@ -145,8 +160,11 @@ def resolve_dependency_flag(
     vector_store: MemoryVectorStore,
     memory_id: str,
     payload: ResolveDependencyRequest,
+    workspace_id: str = "default",
 ) -> MemoryResponse | None:
-    memory = db.get(Memory, memory_id)
+    memory = db.scalar(
+        select(Memory).where(Memory.id == memory_id, Memory.workspace_id == workspace_id)
+    )
     if memory is None:
         return None
 
@@ -172,3 +190,26 @@ def resolve_dependency_flag(
     db.refresh(memory)
     vector_store.update_status(memory.id, memory.status, memory.confidence)
     return MemoryResponse.model_validate(memory)
+
+
+def sync_vector_store_from_db(db: Session, vector_store: MemoryVectorStore) -> int:
+    existing = vector_store.existing_ids()
+    rows = db.scalars(
+        select(Memory).where(Memory.status != MemoryStatus.REJECTED.value)
+    ).all()
+    synced = 0
+    for mem in rows:
+        if mem.id in existing:
+            continue
+        vector_store.upsert_memory(
+            memory_id=mem.id,
+            claim_text=mem.claim_text,
+            subject=mem.subject,
+            predicate=mem.predicate,
+            status=mem.status,
+            confidence=mem.confidence,
+            workspace_id=mem.workspace_id,
+            context=mem.context,
+        )
+        synced += 1
+    return synced
