@@ -45,6 +45,14 @@ Compare ONE incoming atomic claim against existing candidate memories and choose
    - Use when the new claim is an exact or semantic duplicate of an existing active memory with no new information (`is_contradiction=False`), OR when a low-reliability source contradicts a well-established high-reliability memory (`is_contradiction=True`).
    - Set `target_memory_id` to the existing memory it duplicates or contradicts."""
 
+_SYNTHESIS_SYSTEM_PROMPT = """You are MemoryMesh's grounded question-answering assistant.
+Answer the user's question strictly using the provided retrieved memories and graph notes.
+Rules:
+1. Prioritize `active` memories matching the requested context.
+2. If any retrieved memory is `disputed` or `needs_review` (flagged dependency), explicitly mention that caveat.
+3. Never present superseded historical facts as current truth unless answering an `as_of` historical query.
+4. Be concise, accurate, and cite memory IDs or sources when helpful. If no relevant memories exist, say so clearly."""
+
 
 @lru_cache(maxsize=1)
 def get_chat_model() -> BaseChatModel:
@@ -122,3 +130,28 @@ def classify_conflict(
     if isinstance(result, ConflictDecision):
         return result
     return ConflictDecision.model_validate(result)
+
+
+def synthesize_answer(
+    question: str,
+    evidence: list[dict[str, Any]],
+    as_of: str | None = None,
+) -> str:
+    if not evidence:
+        return "No matching memories were found for that query and context."
+    llm = get_chat_model()
+    payload = {
+        "question": question,
+        "as_of": as_of,
+        "memories": evidence,
+    }
+    response = llm.invoke(
+        [
+            SystemMessage(content=_SYNTHESIS_SYSTEM_PROMPT),
+            HumanMessage(content=json.dumps(payload, ensure_ascii=True, default=str)),
+        ]
+    )
+    content = getattr(response, "content", response)
+    if isinstance(content, list):
+        return " ".join(str(part) for part in content).strip()
+    return str(content).strip()

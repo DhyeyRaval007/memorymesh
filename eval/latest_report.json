@@ -1,0 +1,189 @@
+{
+  "generated_at": "2026-12-05T11:28:06.886549+00:00",
+  "mode": "deterministic",
+  "summary": {
+    "conflict_decision_accuracy": 1.0,
+    "conflict_correct": 11,
+    "conflict_total": 11,
+    "retrieval_accuracy": 1.0,
+    "retrieval_passed": 5,
+    "retrieval_total": 5,
+    "temporal_accuracy": 1.0,
+    "temporal_passed": 2,
+    "temporal_total": 2,
+    "ingest_latency_p50_ms": 28.55,
+    "ingest_latency_p95_ms": 69.16,
+    "query_latency_p50_ms": 7.4,
+    "query_latency_p95_ms": 10.23
+  },
+  "cases": [
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway uses Stripe v2 in us-east.",
+      "expected": "CREATED:active",
+      "actual": "CREATED:active",
+      "passed": true,
+      "latency_ms": 63.18
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Checkout service depends on payment gateway integration.",
+      "expected": "COEXIST:active",
+      "actual": "COEXIST:active",
+      "passed": true,
+      "latency_ms": 22.01
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway uses Adyen SEPA in eu-west.",
+      "expected": "COEXIST:active",
+      "actual": "COEXIST:active",
+      "passed": true,
+      "latency_ms": 22.14
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway migrated to Stripe v3 in us-east.",
+      "expected": "REPLACE:active",
+      "actual": "REPLACE:active",
+      "passed": true,
+      "latency_ms": 38.52
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway runs Stripe v3 with 3DS2 enforced in us-east.",
+      "expected": "MODIFY:active",
+      "actual": "MODIFY:active",
+      "passed": true,
+      "latency_ms": 29.79
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway uses PayPal Legacy in us-east.",
+      "expected": "REJECT:rejected",
+      "actual": "REJECT:rejected",
+      "passed": true,
+      "latency_ms": 13.89
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "ingest",
+      "input": "Payment gateway uses Braintree Sandbox in us-east.",
+      "expected": "COEXIST:disputed",
+      "actual": "COEXIST:disputed",
+      "passed": true,
+      "latency_ms": 28.55
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "query",
+      "input": "Which payment gateway does us-east use?",
+      "expected": [
+        "Stripe v3"
+      ],
+      "actual": [
+        "Payment gateway uses Braintree Sandbox in us-east.",
+        "Checkout service depends on payment gateway integration.",
+        "Payment gateway runs Stripe v3 with 3DS2 enforced in us-east."
+      ],
+      "passed": true,
+      "latency_ms": 8.21
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "query",
+      "input": "Which payment gateway does eu-west use?",
+      "expected": [
+        "Adyen SEPA"
+      ],
+      "actual": [
+        "Payment gateway uses Adyen SEPA in eu-west."
+      ],
+      "passed": true,
+      "latency_ms": 7.4
+    },
+    {
+      "episode": "payment_gateway_migration_and_conflicts",
+      "type": "temporal_query",
+      "input": "Which payment gateway did us-east use on January 18?",
+      "expected": [
+        "Stripe v2"
+      ],
+      "actual": [
+        "Payment gateway uses Stripe v2 in us-east.",
+        "Checkout service depends on payment gateway integration."
+      ],
+      "passed": true,
+      "latency_ms": 6.61
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "ingest",
+      "input": "Primary database runs PostgreSQL 14 in production.",
+      "expected": "CREATED:active",
+      "actual": "CREATED:active",
+      "passed": true,
+      "latency_ms": 69.16
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "ingest",
+      "input": "Primary database upgraded to PostgreSQL 16 in production.",
+      "expected": "REPLACE:active",
+      "actual": "REPLACE:active",
+      "passed": true,
+      "latency_ms": 31.51
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "ingest",
+      "input": "Primary database runs PostgreSQL 16 in production.",
+      "expected": "REJECT:rejected",
+      "actual": "REJECT:rejected",
+      "passed": true,
+      "latency_ms": 25.04
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "ingest",
+      "input": "Analytics worker uses Redis 7 in production.",
+      "expected": "COEXIST:active",
+      "actual": "COEXIST:active",
+      "passed": true,
+      "latency_ms": 21.41
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "query",
+      "input": "What PostgreSQL version does the primary database run in production?",
+      "expected": [
+        "PostgreSQL 16"
+      ],
+      "actual": [
+        "Primary database upgraded to PostgreSQL 16 in production.",
+        "Analytics worker uses Redis 7 in production."
+      ],
+      "passed": true,
+      "latency_ms": 10.23
+    },
+    {
+      "episode": "database_upgrade_and_dedup",
+      "type": "temporal_query",
+      "input": "What PostgreSQL version was running on February 5?",
+      "expected": [
+        "PostgreSQL 14"
+      ],
+      "actual": [
+        "Primary database runs PostgreSQL 14 in production."
+      ],
+      "passed": true,
+      "latency_ms": 6.96
+    }
+  ]
+}

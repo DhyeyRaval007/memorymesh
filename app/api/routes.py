@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
@@ -10,12 +13,17 @@ from app.config import get_settings
 from app.db.models import Memory
 from app.db.session import get_db
 from app.schemas.memory import (
+    DemoRunRequest,
+    DemoRunResponse,
     IngestRequest,
     IngestResponse,
     MemoryDetailResponse,
     MemoryGraphResponse,
     MemoryProvenanceHistoryResponse,
     MemoryResponse,
+    QueryCompareResponse,
+    QueryRequest,
+    QueryResponse,
     ResolveDependencyRequest,
 )
 from app.services.conflict_graph import ClaimExtractorFn, ConflictClassifierFn
@@ -26,10 +34,14 @@ from app.services.graph_service import (
     resolve_dependency_flag,
 )
 from app.services.ingestion import ingest_text
-from app.services.llm import classify_conflict, extract_claims, get_embeddings
+from app.services.llm import classify_conflict, extract_claims, get_embeddings, synthesize_answer
+from app.services.retrieval_graph import AnswerSynthesizerFn, compare_retrieval, query_memorymesh
 from app.services.vector_store import MemoryVectorStore
+from demo.conflict_scenario import CONFLICT_DEMO_STEPS, reset_memory_store, run_conflict_demo
+from eval.run_eval import REPORT_PATH, run_evaluation
 
 router = APIRouter()
+STATIC_INDEX = Path(__file__).resolve().parent.parent / "static" / "index.html"
 
 
 def get_vector_store() -> MemoryVectorStore:
@@ -42,6 +54,15 @@ def get_claim_extractor() -> ClaimExtractorFn:
 
 def get_conflict_classifier() -> ConflictClassifierFn:
     return classify_conflict
+
+
+def get_answer_synthesizer() -> AnswerSynthesizerFn:
+    return synthesize_answer
+
+
+@router.get("/", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    return FileResponse(STATIC_INDEX)
 
 
 @router.get("/health")
@@ -146,3 +167,84 @@ def resolve_dependency(
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Memory '{memory_id}' not found.")
     return updated
+
+
+@router.post("/query", response_model=QueryResponse)
+def query_memories_endpoint(
+    payload: QueryRequest,
+    db: Session = Depends(get_db),
+    vector_store: MemoryVectorStore = Depends(get_vector_store),
+    synthesizer: AnswerSynthesizerFn = Depends(get_answer_synthesizer),
+) -> QueryResponse:
+    try:
+        return query_memorymesh(
+            db=db,
+            vector_store=vector_store,
+            payload=payload,
+            synthesizer=synthesizer,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/query/compare", response_model=QueryCompareResponse)
+def compare_query_endpoint(
+    payload: QueryRequest,
+    db: Session = Depends(get_db),
+    vector_store: MemoryVectorStore = Depends(get_vector_store),
+    synthesizer: AnswerSynthesizerFn = Depends(get_answer_synthesizer),
+) -> QueryCompareResponse:
+    try:
+        return compare_retrieval(
+            db=db,
+            vector_store=vector_store,
+            payload=payload,
+            synthesizer=synthesizer,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/demo/steps")
+def get_demo_steps() -> list[dict]:
+    return [
+        {
+            "step": idx,
+            "text": item["text"],
+            "source_name": item["source_name"],
+            "source_reliability": item["source_reliability"],
+            "context": item["context"],
+            "timestamp": item["timestamp"].isoformat(),
+        }
+        for idx, item in enumerate(CONFLICT_DEMO_STEPS, start=1)
+    ]
+
+
+@router.post("/demo/run", response_model=DemoRunResponse)
+def run_demo_endpoint(
+    payload: DemoRunRequest,
+    db: Session = Depends(get_db),
+    vector_store: MemoryVectorStore = Depends(get_vector_store),
+) -> DemoRunResponse:
+    try:
+        return run_conflict_demo(db=db, vector_store=vector_store, payload=payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/demo/reset")
+def reset_demo_endpoint(
+    db: Session = Depends(get_db),
+    vector_store: MemoryVectorStore = Depends(get_vector_store),
+) -> dict:
+    reset_memory_store(db=db, vector_store=vector_store)
+    return {"status": "reset", "message": "All memories, edges, provenance logs, and vectors cleared."}
+
+
+@router.get("/eval/latest")
+def get_latest_eval(run_if_missing: bool = Query(default=True)) -> dict:
+    if REPORT_PATH.exists():
+        return json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    if run_if_missing:
+        return run_evaluation(use_live_llm=False)
+    raise HTTPException(status_code=404, detail="No evaluation report generated yet.")

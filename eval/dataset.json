@@ -1,0 +1,152 @@
+{
+  "episodes": [
+    {
+      "name": "payment_gateway_migration_and_conflicts",
+      "ingests": [
+        {
+          "text": "Payment gateway uses Stripe v2 in us-east.",
+          "source_name": "payments_registry",
+          "source_reliability": 0.95,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-10T10:00:00Z",
+          "expected_action": "CREATED",
+          "expected_status": "active"
+        },
+        {
+          "text": "Checkout service depends on payment gateway integration.",
+          "source_name": "service_catalog",
+          "source_reliability": 0.9,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-12T10:00:00Z",
+          "expected_action": "COEXIST",
+          "expected_status": "active"
+        },
+        {
+          "text": "Payment gateway uses Adyen SEPA in eu-west.",
+          "source_name": "eu_ops_bot",
+          "source_reliability": 0.92,
+          "context": {"region": "eu-west"},
+          "timestamp": "2026-01-15T10:00:00Z",
+          "expected_action": "COEXIST",
+          "expected_status": "active"
+        },
+        {
+          "text": "Payment gateway migrated to Stripe v3 in us-east.",
+          "source_name": "release_pipeline",
+          "source_reliability": 0.97,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-22T10:00:00Z",
+          "expected_action": "REPLACE",
+          "expected_status": "active"
+        },
+        {
+          "text": "Payment gateway runs Stripe v3 with 3DS2 enforced in us-east.",
+          "source_name": "security_review",
+          "source_reliability": 0.93,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-24T10:00:00Z",
+          "expected_action": "MODIFY",
+          "expected_status": "active"
+        },
+        {
+          "text": "Payment gateway uses PayPal Legacy in us-east.",
+          "source_name": "anonymous_chat_rumor",
+          "source_reliability": 0.2,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-25T10:00:00Z",
+          "expected_action": "REJECT",
+          "expected_status": "rejected"
+        },
+        {
+          "text": "Payment gateway uses Braintree Sandbox in us-east.",
+          "source_name": "manual_oncall_note",
+          "source_reliability": 0.88,
+          "context": {"region": "us-east"},
+          "timestamp": "2026-01-26T10:00:00Z",
+          "expected_action": "COEXIST",
+          "expected_status": "disputed"
+        }
+      ],
+      "queries": [
+        {
+          "question": "Which payment gateway does us-east use?",
+          "context": {"region": "us-east"},
+          "as_of": null,
+          "must_contain": ["Stripe v3"],
+          "must_not_contain": ["Stripe v2", "PayPal Legacy", "Adyen SEPA"]
+        },
+        {
+          "question": "Which payment gateway does eu-west use?",
+          "context": {"region": "eu-west"},
+          "as_of": null,
+          "must_contain": ["Adyen SEPA"],
+          "must_not_contain": ["Stripe v2", "Stripe v3"]
+        },
+        {
+          "question": "Which payment gateway did us-east use on January 18?",
+          "context": {"region": "us-east"},
+          "as_of": "2026-01-18T00:00:00Z",
+          "must_contain": ["Stripe v2"],
+          "must_not_contain": ["Stripe v3", "Braintree Sandbox"]
+        }
+      ]
+    },
+    {
+      "name": "database_upgrade_and_dedup",
+      "ingests": [
+        {
+          "text": "Primary database runs PostgreSQL 14 in production.",
+          "source_name": "db_inventory",
+          "source_reliability": 0.94,
+          "context": {"env": "production"},
+          "timestamp": "2026-02-01T10:00:00Z",
+          "expected_action": "CREATED",
+          "expected_status": "active"
+        },
+        {
+          "text": "Primary database upgraded to PostgreSQL 16 in production.",
+          "source_name": "db_migration_bot",
+          "source_reliability": 0.98,
+          "context": {"env": "production"},
+          "timestamp": "2026-02-10T10:00:00Z",
+          "expected_action": "REPLACE",
+          "expected_status": "active"
+        },
+        {
+          "text": "Primary database runs PostgreSQL 16 in production.",
+          "source_name": "health_report",
+          "source_reliability": 0.91,
+          "context": {"env": "production"},
+          "timestamp": "2026-02-11T10:00:00Z",
+          "expected_action": "REJECT",
+          "expected_status": "rejected"
+        },
+        {
+          "text": "Analytics worker uses Redis 7 in production.",
+          "source_name": "worker_manifest",
+          "source_reliability": 0.9,
+          "context": {"env": "production"},
+          "timestamp": "2026-02-12T10:00:00Z",
+          "expected_action": "COEXIST",
+          "expected_status": "active"
+        }
+      ],
+      "queries": [
+        {
+          "question": "What PostgreSQL version does the primary database run in production?",
+          "context": {"env": "production"},
+          "as_of": null,
+          "must_contain": ["PostgreSQL 16"],
+          "must_not_contain": ["PostgreSQL 14"]
+        },
+        {
+          "question": "What PostgreSQL version was running on February 5?",
+          "context": {"env": "production"},
+          "as_of": "2026-02-05T00:00:00Z",
+          "must_contain": ["PostgreSQL 14"],
+          "must_not_contain": ["PostgreSQL 16"]
+        }
+      ]
+    }
+  ]
+}

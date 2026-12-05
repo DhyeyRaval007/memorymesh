@@ -137,3 +137,10 @@ class MemoryVectorStore:
 
     def count(self) -> int:
         return self._collection.count()
+
+    def reset(self) -> None:
+        self._client.delete_collection(name=self._collection_name)
+        self._collection = self._client.get_or_create_collection(
+            name=self._collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )

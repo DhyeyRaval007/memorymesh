@@ -134,3 +134,62 @@ class ResolveDependencyRequest(BaseModel):
     new_status: Literal["active", "historical"] = "active"
     reason: str = Field(default="Reviewed upstream dependency change.", min_length=1)
     source_name: str = Field(default="reviewer", min_length=1, max_length=255)
+
+
+class QueryRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    context: dict[str, Any] = Field(default_factory=dict)
+    as_of: datetime | None = Field(default=None)
+    top_k: int = Field(default=5, ge=1, le=20)
+    include_disputed: bool = Field(default=True)
+
+
+class RetrievedMemoryItem(BaseModel):
+    memory: MemoryResponse
+    relevance_score: float
+    context_match: bool
+    related_notes: list[str] = Field(default_factory=list)
+
+
+class QueryResponse(BaseModel):
+    question: str
+    answer: str
+    as_of: datetime | None = None
+    context_filter: dict[str, Any] = Field(default_factory=dict)
+    retrieved_memories: list[RetrievedMemoryItem] = Field(default_factory=list)
+    conflicts_detected: list[str] = Field(default_factory=list)
+    latency_ms: float
+
+
+class NaiveQueryResult(BaseModel):
+    answer: str
+    retrieved_claims: list[str] = Field(default_factory=list)
+    latency_ms: float
+
+
+class QueryCompareResponse(BaseModel):
+    question: str
+    memorymesh: QueryResponse
+    naive_rag: NaiveQueryResult
+
+
+class DemoRunRequest(BaseModel):
+    reset_first: bool = Field(default=True)
+    use_live_llm: bool = Field(default=False)
+
+
+class DemoStepResult(BaseModel):
+    step: int
+    raw_input: str
+    source_name: str
+    source_reliability: float
+    context: dict[str, Any]
+    timestamp: datetime
+    ingest_result: IngestResponse
+
+
+class DemoRunResponse(BaseModel):
+    steps_executed: int
+    mode: str
+    steps: list[DemoStepResult]
+    graph: MemoryGraphResponse
