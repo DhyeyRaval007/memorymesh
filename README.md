@@ -1,6 +1,22 @@
 # MemoryMesh
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://memorymesh-tv3z.onrender.com)
+[![API Docs](https://img.shields.io/badge/API%20Docs-Swagger%20UI-85EA2D?style=for-the-badge&logo=swagger&logoColor=black)](https://memorymesh-tv3z.onrender.com/docs)
+[![Health](https://img.shields.io/badge/Status-Health%20Check-0A9EDC?style=for-the-badge)](https://memorymesh-tv3z.onrender.com/health)
+
+> **Try MemoryMesh Live:** [**Launch the Interactive Memory Workbench →**](https://memorymesh-tv3z.onrender.com) · [**Explore API Docs →**](https://memorymesh-tv3z.onrender.com/docs)
+
 Conflict-aware, temporally grounded long-term memory system for AI agents.
+
+<details>
+<summary><strong>Quick Interactive Tour (30 seconds on the Live App)</strong></summary>
+
+1. Open [**memorymesh-tv3z.onrender.com**](https://memorymesh-tv3z.onrender.com) *(cold start on Render free tier may take ~30–50s on first visit)*.
+2. Pick a scenario (`Payment Gateway Ops`, `Company Policy Updates`, or `Personal Assistant`) and click **`Load Sample`** (or click **`Run via LLM`** / add your own key via the BYOK key button).
+3. Scrub the bottom **`Timeline`** slider or click **`Needs Review`** / **`Disputed / Rejected`** status pills to inspect temporal state transitions and lineage.
+4. Open **`Compare Query`** and click **`Run Comparison`** to see **MemoryMesh** vs. **Standard Vector Retrieval** side by side, or test the **`Eval`** tab benchmark.
+
+</details>
 
 Conventional agent memory pipelines operate as append-only `Store -> Retrieve -> Generate` loops. Over time, stored facts become outdated, contradictory, duplicated, context-dependent, or unreliable. **MemoryMesh** models memory as a structured temporal graph backed by relational storage and semantic vector indexing, explicitly deciding whether incoming claims should **replace**, **modify**, **coexist with**, or **reject** existing knowledge.
 
