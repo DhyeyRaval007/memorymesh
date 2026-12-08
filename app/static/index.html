@@ -72,20 +72,32 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#080b11] dark:text-slate-100">
-  <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-5 h-13 py-2 flex items-center justify-between gap-4">
+  <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-5 py-2 flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-2.5">
       <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.3 11 15.7 8"/><path d="M8.3 13 15.7 16"/></svg>
       </div>
       <span class="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">MemoryMesh</span>
-      <span class="text-slate-300 dark:text-slate-700">/</span>
-      <span class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">Conflict &amp; Temporal Memory Workbench</span>
+      <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+      <span class="text-xs text-slate-500 dark:text-slate-400 hidden lg:inline">Conflict &amp; Temporal Memory Workbench</span>
       <button id="workspace-badge" onclick="rotateWorkspace()" title="Isolated browser workspace (click to start a fresh session)" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-700 transition"></button>
     </div>
-    <div class="flex items-center gap-2">
+
+    <div class="flex flex-wrap items-center gap-2">
+      <select id="scenario-select" onchange="onScenarioChange()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500">
+        <option value="payment_gateway">Payment Gateway Ops</option>
+        <option value="company_policy">Company Policy Updates</option>
+        <option value="personal_assistant">Personal Assistant</option>
+      </select>
       <button onclick="runDemo(false)" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-2xs transition">Load Sample</button>
-      <button id="live-demo-btn" onclick="runDemo(true)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-xs font-medium text-white shadow-xs transition">Run via Gemini</button>
+      <button id="live-demo-btn" onclick="runDemo(true)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-xs font-medium text-white shadow-xs transition">Run via LLM</button>
       <button onclick="resetAll()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-900 text-xs text-slate-600 dark:text-slate-400 transition">Clear</button>
+      <button onclick="exportAudit('markdown')" title="Export Markdown Audit Report" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs text-slate-600 dark:text-slate-300 transition">Export .md</button>
+      <button onclick="exportAudit('json')" title="Export JSON Snapshot" class="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-mono text-slate-600 dark:text-slate-300 transition">.json</button>
+      <button id="byok-btn" onclick="openByokModal()" title="Use your own API key (session only)" class="relative p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+        <span id="byok-dot" class="hidden absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-indigo-500"></span>
+      </button>
       <button id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition">
         <svg id="icon-moon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         <svg id="icon-sun" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
@@ -146,7 +158,7 @@
             </div>
             <div class="space-y-1">
               <h3 class="text-sm font-semibold text-slate-900 dark:text-white">No memories stored yet</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Load the 7-step conflict scenario or ingest your own factual claims to build the graph.</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Pick a scenario and click Load Sample, or ingest your own multi-line facts to build the graph.</p>
             </div>
             <div class="flex items-center justify-center gap-2 pt-1">
               <button onclick="runDemo(false)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white transition">Load Sample</button>
@@ -202,14 +214,20 @@
             </div>
             <div id="resolution-feed" class="hidden space-y-2"></div>
           </div>
+
           <div id="inspector-body" class="hidden space-y-4">
-            <button onclick="closeNodeInspector()" class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">&larr; Back to recent decisions</button>
+            <div class="flex items-center justify-between gap-2">
+              <button onclick="closeNodeInspector()" class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">&larr; Back to recent decisions</button>
+              <button id="lineage-toggle-btn" onclick="toggleLineageHighlight()" class="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition">Highlight Lineage</button>
+            </div>
+
             <div class="border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 bg-slate-50/50 dark:bg-slate-950/40 space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span id="insp-subject" class="text-xs font-mono text-indigo-600 dark:text-indigo-400 font-medium"></span>
                 <span id="insp-status" class="px-2 py-0.5 rounded-full text-[11px] font-medium"></span>
               </div>
               <p id="insp-claim" class="text-sm font-medium text-slate-900 dark:text-white leading-snug"></p>
+              <div id="insp-blast-badge" class="hidden text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-2 py-1"></div>
               <dl class="grid grid-cols-2 gap-y-1.5 gap-x-3 text-xs pt-2 border-t border-slate-200/80 dark:border-slate-800">
                 <div><dt class="text-slate-400 dark:text-slate-500">Confidence</dt><dd id="insp-conf" class="font-mono text-slate-800 dark:text-slate-200"></dd></div>
                 <div><dt class="text-slate-400 dark:text-slate-500">Context</dt><dd id="insp-ctx" class="font-mono text-slate-800 dark:text-slate-200 break-all"></dd></div>
@@ -218,6 +236,10 @@
               </dl>
               <div id="insp-resolve-wrap" class="hidden pt-1">
                 <button onclick="resolveSelectedDependency()" class="w-full py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-xs font-medium text-white transition">Mark Dependency Reviewed</button>
+              </div>
+              <div id="insp-dispute-wrap" class="hidden pt-1 grid grid-cols-2 gap-2">
+                <button onclick="adjudicateSelected('accept')" class="py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-xs font-medium text-white transition">Accept Claim</button>
+                <button onclick="adjudicateSelected('reject')" class="py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-xs font-medium text-white transition">Reject Claim</button>
               </div>
             </div>
 
@@ -231,6 +253,7 @@
               <div id="insp-logs" class="space-y-2"></div>
             </div>
           </div>
+
           <div id="edge-inspector-body" class="hidden space-y-3">
             <button onclick="closeNodeInspector()" class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">&larr; Back to recent decisions</button>
             <div class="border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 bg-slate-50/50 dark:bg-slate-950/40 space-y-2.5">
@@ -249,6 +272,10 @@
                   <div id="edge-insp-target" class="text-xs font-medium text-slate-800 dark:text-slate-200 mt-0.5"></div>
                 </button>
               </div>
+              <div id="edge-dispute-wrap" class="hidden pt-1 grid grid-cols-2 gap-2">
+                <button id="edge-accept-src-btn" type="button" class="py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-xs font-medium text-white transition">Accept Source</button>
+                <button id="edge-accept-tgt-btn" type="button" class="py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white transition">Accept Target</button>
+              </div>
               <div class="text-[11px] font-mono text-slate-400">Created: <span id="edge-insp-created" class="text-slate-600 dark:text-slate-300"></span></div>
             </div>
           </div>
@@ -257,8 +284,8 @@
         <div id="panel-ingest" class="hidden space-y-3">
           <form onsubmit="submitIngest(event)" class="space-y-3">
             <div>
-              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Claim Text</label>
-              <textarea id="ingest-text" rows="3" required placeholder="e.g. Payment gateway migrated to Stripe v3 in us-east." class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
+              <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Claim or Transcript Text</label>
+              <textarea id="ingest-text" rows="4" required placeholder="Paste a single claim or multi-line chat/changelog (e.g. Payment gateway migrated to Stripe v3 in us-east. Checkout service relies on payment gateway.)" class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
@@ -274,17 +301,29 @@
                 <input id="ingest-ctx" value="region=us-east" class="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-slate-100" />
               </div>
             </div>
-            <button type="submit" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white shadow-xs transition">Submit Claim</button>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="previewIngest()" class="py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">Preview Impact</button>
+              <button type="submit" class="py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white shadow-xs transition">Commit Claim(s)</button>
+            </div>
           </form>
+
+          <div id="ingest-preview-card" class="hidden border border-amber-200 dark:border-amber-900/70 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 p-3 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-amber-800 dark:text-amber-300">Dry-Run Impact Preview</span>
+              <span id="preview-count" class="font-mono text-[11px] text-amber-700 dark:text-amber-400"></span>
+            </div>
+            <div id="preview-items" class="space-y-2"></div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" onclick="confirmPreviewCommit()" class="py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white transition">Confirm &amp; Commit</button>
+              <button type="button" onclick="discardPreview()" class="py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 transition">Discard</button>
+            </div>
+          </div>
+
           <div id="ingest-output" class="hidden border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs space-y-1.5"></div>
         </div>
 
         <div id="panel-compare" class="hidden space-y-3">
-          <div class="flex flex-wrap gap-1.5 text-[11px]">
-            <button onclick="fillQuery('Which payment gateway does us-east use?', 'region=us-east', '')" class="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-300 transition">US-East</button>
-            <button onclick="fillQuery('Which payment gateway does eu-west use?', 'region=eu-west', '')" class="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-300 transition">EU-West</button>
-            <button onclick="fillQuery('Which payment gateway did us-east use on Jan 13?', 'region=us-east', '2026-01-13T00:00:00Z')" class="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-300 transition">Historical (Jan 13)</button>
-          </div>
+          <div id="compare-presets" class="flex flex-wrap gap-1.5 text-[11px]"></div>
           <form onsubmit="runCompareQuery(event)" class="space-y-2">
             <input id="query-text" required value="Which payment gateway does us-east use?" class="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500" />
             <div class="grid grid-cols-2 gap-2">
@@ -295,7 +334,7 @@
           </form>
 
           <div class="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
-            <span>Press <kbd class="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 font-mono">/</kbd> to focus · <kbd class="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 font-mono">Esc</kbd> back</span>
+            <span>Press <kbd class="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 font-mono">/</kbd> to focus &middot; <kbd class="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 font-mono">Esc</kbd> back</span>
           </div>
 
           <div id="compare-diff-bar" class="hidden rounded-lg border border-indigo-200/80 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/40 px-3 py-2 text-[11px] font-medium text-indigo-800 dark:text-indigo-300 flex items-center justify-between gap-2"></div>
@@ -323,26 +362,94 @@
         </div>
 
         <div id="panel-eval" class="hidden space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-semibold text-slate-800 dark:text-slate-200">Evaluation Metrics</h3>
-            <button onclick="loadEvalSummary()" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">Refresh</button>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-slate-800 dark:text-slate-200">Evaluation Benchmark</h3>
+            <div class="flex items-center gap-2">
+              <button onclick="runEvalBenchmark(false)" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-[11px] font-medium text-white transition">Run Benchmark</button>
+              <button onclick="loadEvalSummary()" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">Refresh</button>
+            </div>
           </div>
           <table class="w-full text-xs border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
             <tbody id="eval-table-body" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
           </table>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold text-slate-700 dark:text-slate-300">Case Breakdown</h4>
+              <span id="eval-case-count" class="text-[11px] font-mono text-slate-400"></span>
+            </div>
+            <div id="eval-cases" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
         </div>
       </div>
     </aside>
   </main>
+
+  <div id="byok-modal" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Bring Your Own API Key</h3>
+        <button onclick="closeByokModal()" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Stored only in this browser tab's <code class="font-mono">sessionStorage</code> and sent per request via headers—never saved on the server.</p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Provider</label>
+          <select id="byok-provider" class="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-slate-100">
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">API Key</label>
+          <input id="byok-key" type="password" placeholder="AIza... / sk-..." class="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-slate-100" />
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button onclick="clearByokSettings()" class="px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Use Server Default</button>
+        <button onclick="saveByokSettings()" class="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-xs font-medium text-white">Save Key</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     let cy = null;
     let selectedMemoryId = null;
     let resolutionFeed = [];
     let activeStatusFilter = null;
+    let lineageActive = false;
     let graphLayoutMode = "breadthfirst";
     let lastGraphData = { nodes: [], edges: [] };
     let timelineSteps = [];
+
+    const SCENARIO_PRESETS = {
+      payment_gateway: {
+        ingestPlaceholder: "e.g. Payment gateway migrated to Stripe v3 in us-east.",
+        ingestCtx: "region=us-east",
+        queries: [
+          { label: "US-East", q: "Which payment gateway does us-east use?", ctx: "region=us-east", asOf: "" },
+          { label: "EU-West", q: "Which payment gateway does eu-west use?", ctx: "region=eu-west", asOf: "" },
+          { label: "Historical (Jan 13)", q: "Which payment gateway did us-east use on Jan 13?", ctx: "region=us-east", asOf: "2026-01-13T00:00:00Z" },
+        ],
+      },
+      company_policy: {
+        ingestPlaceholder: "e.g. Remote work policy updated to 4 days remote for headquarters.",
+        ingestCtx: "team=general",
+        queries: [
+          { label: "HQ Policy", q: "What is the remote work policy for general team?", ctx: "team=general", asOf: "" },
+          { label: "Platform Eng", q: "What is the remote work policy for platform team?", ctx: "team=platform", asOf: "" },
+          { label: "Historical (Jan 13)", q: "What was the remote work policy on Jan 13?", ctx: "team=general", asOf: "2026-01-13T00:00:00Z" },
+        ],
+      },
+      personal_assistant: {
+        ingestPlaceholder: "e.g. User diet preference switched to vegan for daily meals.",
+        ingestCtx: "mode=daily",
+        queries: [
+          { label: "Daily Diet", q: "What is the user's daily diet preference?", ctx: "mode=daily", asOf: "" },
+          { label: "Travel Mode", q: "What is the user's diet preference during travel?", ctx: "mode=travel", asOf: "" },
+          { label: "Historical (Jan 13)", q: "What was the user's diet preference on Jan 13?", ctx: "mode=daily", asOf: "2026-01-13T00:00:00Z" },
+        ],
+      },
+    };
 
     function getWorkspaceId() {
       let ws = localStorage.getItem("memorymesh-workspace");
@@ -368,10 +475,76 @@
       setAsOf("");
     }
 
+    function updateByokIndicator() {
+      const key = sessionStorage.getItem("memorymesh-byok-key");
+      document.getElementById("byok-dot").classList.toggle("hidden", !key);
+    }
+
+    function openByokModal() {
+      document.getElementById("byok-provider").value = sessionStorage.getItem("memorymesh-byok-provider") || "gemini";
+      document.getElementById("byok-key").value = sessionStorage.getItem("memorymesh-byok-key") || "";
+      document.getElementById("byok-modal").classList.remove("hidden");
+    }
+
+    function closeByokModal() {
+      document.getElementById("byok-modal").classList.add("hidden");
+    }
+
+    function saveByokSettings() {
+      const provider = document.getElementById("byok-provider").value;
+      const key = document.getElementById("byok-key").value.trim();
+      if (key) {
+        sessionStorage.setItem("memorymesh-byok-provider", provider);
+        sessionStorage.setItem("memorymesh-byok-key", key);
+        setBanner(`Personal ${provider} key active for this session`);
+      } else {
+        sessionStorage.removeItem("memorymesh-byok-provider");
+        sessionStorage.removeItem("memorymesh-byok-key");
+      }
+      updateByokIndicator();
+      closeByokModal();
+      loadHealth();
+    }
+
+    function clearByokSettings() {
+      sessionStorage.removeItem("memorymesh-byok-provider");
+      sessionStorage.removeItem("memorymesh-byok-key");
+      document.getElementById("byok-key").value = "";
+      updateByokIndicator();
+      closeByokModal();
+      setBanner("Using server default LLM config");
+      loadHealth();
+    }
+
     function apiFetch(url, options = {}) {
       const headers = new Headers(options.headers || {});
       headers.set("X-Workspace-Id", getWorkspaceId());
+      const byokKey = sessionStorage.getItem("memorymesh-byok-key");
+      const byokProvider = sessionStorage.getItem("memorymesh-byok-provider");
+      if (byokKey) {
+        headers.set("X-LLM-Api-Key", byokKey);
+        if (byokProvider) headers.set("X-LLM-Provider", byokProvider);
+      }
       return fetch(url, { ...options, headers });
+    }
+
+    function onScenarioChange() {
+      const key = document.getElementById("scenario-select").value;
+      const preset = SCENARIO_PRESETS[key] || SCENARIO_PRESETS.payment_gateway;
+      document.getElementById("ingest-text").placeholder = preset.ingestPlaceholder;
+      document.getElementById("ingest-ctx").value = preset.ingestCtx;
+
+      const presetsEl = document.getElementById("compare-presets");
+      presetsEl.innerHTML = "";
+      preset.queries.forEach((item, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-300 transition";
+        btn.textContent = item.label;
+        btn.onclick = () => fillQuery(item.q, item.ctx, item.asOf);
+        presetsEl.appendChild(btn);
+        if (idx === 0) fillQuery(item.q, item.ctx, item.asOf);
+      });
     }
 
     function actionBadgeClass(action) {
@@ -441,19 +614,94 @@
 
     function closeNodeInspector() {
       selectedMemoryId = null;
+      lineageActive = false;
+      updateLineageButton();
       document.getElementById("inspector-body").classList.add("hidden");
       document.getElementById("edge-inspector-body").classList.add("hidden");
       document.getElementById("inspector-feed-wrap").classList.remove("hidden");
       if (cy) cy.elements().unselect();
+      applyStatusFilter();
     }
 
     async function focusNode(memoryId) {
       if (cy) {
-        cy.nodes().unselect();
+        cy.elements().unselect();
         const node = cy.getElementById(memoryId);
         if (node && node.length > 0) node.select();
       }
       await inspectNode(memoryId);
+    }
+
+    function computeLineage(rootId) {
+      const nodeIds = new Set([rootId]);
+      const edgeIds = new Set();
+      const edges = lastGraphData.edges || [];
+      let upstreamCount = 0;
+      let downstreamCount = 0;
+
+      const qDown = [{ id: rootId, depth: 0 }];
+      const seenDown = new Set([rootId]);
+      while (qDown.length > 0) {
+        const { id, depth } = qDown.shift();
+        if (depth >= 3) continue;
+        edges.forEach((e) => {
+          if (e.target_id === id) {
+            edgeIds.add(e.id);
+            nodeIds.add(e.source_id);
+            if (!seenDown.has(e.source_id)) {
+              seenDown.add(e.source_id);
+              downstreamCount++;
+              qDown.push({ id: e.source_id, depth: depth + 1 });
+            }
+          }
+        });
+      }
+
+      const qUp = [{ id: rootId, depth: 0 }];
+      const seenUp = new Set([rootId]);
+      while (qUp.length > 0) {
+        const { id, depth } = qUp.shift();
+        if (depth >= 3) continue;
+        edges.forEach((e) => {
+          if (e.source_id === id) {
+            edgeIds.add(e.id);
+            nodeIds.add(e.target_id);
+            if (!seenUp.has(e.target_id)) {
+              seenUp.add(e.target_id);
+              upstreamCount++;
+              qUp.push({ id: e.target_id, depth: depth + 1 });
+            }
+          }
+        });
+      }
+
+      return { nodeIds, edgeIds, upstreamCount, downstreamCount };
+    }
+
+    function updateLineageButton() {
+      const btn = document.getElementById("lineage-toggle-btn");
+      btn.classList.toggle("bg-indigo-600", lineageActive);
+      btn.classList.toggle("text-white", lineageActive);
+      btn.classList.toggle("border-indigo-600", lineageActive);
+      btn.textContent = lineageActive ? "Lineage On" : "Highlight Lineage";
+    }
+
+    function toggleLineageHighlight() {
+      if (!selectedMemoryId) return;
+      lineageActive = !lineageActive;
+      updateLineageButton();
+      applyGraphVisualState();
+    }
+
+    function applyGraphVisualState() {
+      if (!cy) return;
+      if (lineageActive && selectedMemoryId) {
+        const { nodeIds, edgeIds } = computeLineage(selectedMemoryId);
+        cy.nodes().forEach((n) => n.style("opacity", nodeIds.has(n.id()) ? 1 : 0.14));
+        cy.edges().forEach((e) => e.style("opacity", edgeIds.has(e.id()) ? 1 : 0.1));
+        return;
+      }
+      applyStatusFilter();
     }
 
     function isDark() {
@@ -543,6 +791,8 @@
     }
 
     function toggleStatusFilter(filterKey) {
+      lineageActive = false;
+      updateLineageButton();
       activeStatusFilter = activeStatusFilter === filterKey ? null : filterKey;
       ["active", "historical", "needs_review", "conflict"].forEach((key) => {
         const el = document.getElementById(`pill-${key}`);
@@ -755,6 +1005,7 @@
               label: "data(label)",
               "font-size": "11px",
               "font-weight": 500,
+              "font-family": "Inter, sans-serif",
               "text-wrap": "wrap",
               "text-max-width": "145px",
               "text-valign": "center",
@@ -785,6 +1036,7 @@
               "curve-style": "bezier",
               label: "data(label)",
               "font-size": "9px",
+              "font-family": "JetBrains Mono, monospace",
               color: isDark() ? "#94a3b8" : "#475569",
               "text-background-color": isDark() ? "#0b0f17" : "#fcfcfd",
               "text-background-opacity": 0.92,
@@ -805,11 +1057,13 @@
 
       cy.on("tap", "node", (evt) => inspectNode(evt.target.id()));
       cy.on("tap", "edge", (evt) => inspectEdge(evt.target.data()));
-      applyStatusFilter();
+      applyGraphVisualState();
     }
 
     function inspectEdge(edgeData) {
       selectedMemoryId = null;
+      lineageActive = false;
+      updateLineageButton();
       switchTab("inspect");
       document.getElementById("inspector-feed-wrap").classList.add("hidden");
       document.getElementById("inspector-body").classList.add("hidden");
@@ -833,6 +1087,16 @@
       document.getElementById("edge-insp-target").textContent = tgtNode ? tgtNode.claim_text : edgeData.target;
       document.getElementById("edge-insp-source-btn").onclick = () => focusNode(edgeData.source);
       document.getElementById("edge-insp-target-btn").onclick = () => focusNode(edgeData.target);
+
+      const disputeWrap = document.getElementById("edge-dispute-wrap");
+      const canAdjudicate =
+        edgeData.relation_type === "CONTRADICTS" &&
+        ((srcNode && srcNode.status === "disputed") || (tgtNode && tgtNode.status === "disputed"));
+      disputeWrap.classList.toggle("hidden", !canAdjudicate);
+      if (canAdjudicate) {
+        document.getElementById("edge-accept-src-btn").onclick = () => adjudicateNode(edgeData.source, "accept");
+        document.getElementById("edge-accept-tgt-btn").onclick = () => adjudicateNode(edgeData.target, "accept");
+      }
     }
 
     async function inspectNode(memoryId) {
@@ -861,9 +1125,22 @@
       document.getElementById("insp-from").textContent = m.valid_from;
       document.getElementById("insp-to").textContent = m.valid_to || "Active";
 
+      const { upstreamCount, downstreamCount } = computeLineage(m.id);
+      const blastEl = document.getElementById("insp-blast-badge");
+      if (upstreamCount > 0 || downstreamCount > 0) {
+        blastEl.classList.remove("hidden");
+        blastEl.textContent = `Lineage: ${upstreamCount} upstream · ${downstreamCount} downstream neighbor(s)`;
+      } else {
+        blastEl.classList.add("hidden");
+      }
+
       const resolveWrap = document.getElementById("insp-resolve-wrap");
       resolveWrap.classList.toggle("hidden", !(m.dependency_flag || m.status === "needs_review"));
 
+      const disputeWrap = document.getElementById("insp-dispute-wrap");
+      disputeWrap.classList.toggle("hidden", m.status !== "disputed");
+
+      const nodesById = Object.fromEntries((lastGraphData.nodes || []).map((n) => [n.id, n]));
       const edgesWrap = document.getElementById("insp-edges-wrap");
       const edgesEl = document.getElementById("insp-edges");
       const allEdges = [
@@ -874,9 +1151,13 @@
       if (allEdges.length > 0) {
         edgesWrap.classList.remove("hidden");
         allEdges.forEach(({ dir, edge }) => {
-          const row = document.createElement("div");
-          row.className = "px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-[11px] flex items-center justify-between gap-2";
-          row.innerHTML = `<span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">${edge.relation_type}</span><span class="text-slate-500 dark:text-slate-400 truncate">${dir === "outgoing" ? "to" : "from"} ${(dir === "outgoing" ? edge.target_id : edge.source_id).slice(0, 8)}</span>`;
+          const peerId = dir === "outgoing" ? edge.target_id : edge.source_id;
+          const peer = nodesById[peerId];
+          const row = document.createElement("button");
+          row.type = "button";
+          row.onclick = () => focusNode(peerId);
+          row.className = "w-full text-left px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-indigo-300 dark:hover:border-indigo-700 text-[11px] flex items-center justify-between gap-2 transition";
+          row.innerHTML = `<span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">${edge.relation_type}</span><span class="text-slate-600 dark:text-slate-400 truncate">${dir === "outgoing" ? "&rarr;" : "&larr;"} ${peer ? peer.claim_text : peerId.slice(0, 8)}</span>`;
           edgesEl.appendChild(row);
         });
       } else {
@@ -897,6 +1178,8 @@
         `;
         logsEl.appendChild(div);
       });
+
+      applyGraphVisualState();
     }
 
     async function resolveSelectedDependency() {
@@ -915,8 +1198,35 @@
       await inspectNode(selectedMemoryId);
     }
 
+    async function adjudicateNode(memoryId, decision) {
+      setBanner(`Adjudicating dispute (${decision})...`, true);
+      const res = await apiFetch(`/memories/${memoryId}/adjudicate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          decision,
+          reason: decision === "accept" ? "Accepted as canonical truth via workbench." : "Rejected disputed claim via workbench.",
+          source_name: "operator",
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        setBanner(err.detail || "Adjudication failed");
+        return;
+      }
+      setBanner(`Dispute resolved (${decision})`);
+      await loadGraph();
+      await focusNode(memoryId);
+    }
+
+    async function adjudicateSelected(decision) {
+      if (!selectedMemoryId) return;
+      await adjudicateNode(selectedMemoryId, decision);
+    }
+
     async function runDemo(useLive) {
       try {
+        const scenario = document.getElementById("scenario-select").value;
         resolutionFeed = [];
         closeNodeInspector();
         switchTab("inspect");
@@ -927,7 +1237,7 @@
           const res = await apiFetch("/demo/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ reset_first: true, use_live_llm: false }),
+            body: JSON.stringify({ scenario, reset_first: true, use_live_llm: false }),
           });
           const data = await res.json();
           if (!res.ok) {
@@ -947,7 +1257,7 @@
         document.getElementById("as-of-input").value = "";
         await loadGraph();
 
-        const stepsRes = await apiFetch("/demo/steps");
+        const stepsRes = await apiFetch(`/demo/steps?scenario=${encodeURIComponent(scenario)}`);
         const steps = await stepsRes.json();
 
         for (let i = 0; i < steps.length; i++) {
@@ -988,18 +1298,80 @@
       await loadGraph();
     }
 
-    async function submitIngest(event) {
-      event.preventDefault();
+    function buildIngestPayload() {
       const text = document.getElementById("ingest-text").value;
       const sourceName = document.getElementById("ingest-source").value || "operator";
       const reliability = parseFloat(document.getElementById("ingest-rel").value || "0.9");
       const context = parseContextInput(document.getElementById("ingest-ctx").value);
+      return { text, source_name: sourceName, source_reliability: reliability, context };
+    }
 
-      setBanner("Ingesting claim...", true);
+    async function previewIngest() {
+      const payload = buildIngestPayload();
+      if (!payload.text.trim()) return;
+      setBanner("Previewing resolution impact...", true);
+      const res = await apiFetch("/memories/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      const card = document.getElementById("ingest-preview-card");
+      if (!res.ok) {
+        setBanner(data.detail || "Preview failed");
+        return;
+      }
+
+      document.getElementById("preview-count").textContent = `${data.extracted_count} claim(s)`;
+      const list = document.getElementById("preview-items");
+      list.innerHTML = "";
+      data.previews.forEach((p) => {
+        const div = document.createElement("div");
+        div.className = "p-2.5 rounded border border-amber-200/80 dark:border-amber-900/60 bg-white dark:bg-slate-900 space-y-1";
+        const targetHtml = p.target_claim_text
+          ? `<div class="text-[11px] text-slate-500 dark:text-slate-400">Target: <span class="text-slate-700 dark:text-slate-300">${p.target_claim_text}</span></div>`
+          : "";
+        const flagHtml = p.will_flag_claims.length > 0
+          ? `<div class="text-[11px] text-amber-700 dark:text-amber-300 font-medium">Will flag for review: ${p.will_flag_claims.join("; ")}</div>`
+          : "";
+        div.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${actionBadgeClass(p.action_taken)}">${p.action_taken}</span>
+            <span class="text-[10px] font-mono text-slate-400">status &rarr; ${p.predicted_status}</span>
+          </div>
+          <div class="font-medium text-slate-800 dark:text-slate-100">${p.claim.claim_text}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${p.reasoning}</div>
+          ${targetHtml}
+          ${flagHtml}
+        `;
+        list.appendChild(div);
+      });
+      card.classList.remove("hidden");
+      setBanner("Preview ready (not committed)");
+    }
+
+    function discardPreview() {
+      document.getElementById("ingest-preview-card").classList.add("hidden");
+      setBanner("Preview discarded");
+    }
+
+    async function confirmPreviewCommit() {
+      document.getElementById("ingest-preview-card").classList.add("hidden");
+      await commitIngestPayload(buildIngestPayload());
+    }
+
+    async function submitIngest(event) {
+      event.preventDefault();
+      document.getElementById("ingest-preview-card").classList.add("hidden");
+      await commitIngestPayload(buildIngestPayload());
+    }
+
+    async function commitIngestPayload(payload) {
+      setBanner("Ingesting claim(s)...", true);
       const res = await apiFetch("/memories/ingest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, source_name: sourceName, source_reliability: reliability, context }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       const outEl = document.getElementById("ingest-output");
@@ -1014,7 +1386,7 @@
       outEl.innerHTML = data.results
         .map((r) => `<div><span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">${r.action_taken}</span>: ${r.memory.claim_text}<div class="text-slate-500 dark:text-slate-400 mt-0.5">${r.reasoning}</div></div>`)
         .join("");
-      pushDecisions(data.results, "Manual ingest");
+      pushDecisions(data.results, "Ingest");
       document.getElementById("ingest-text").value = "";
       setBanner(`Ingested ${data.extracted_count} claim(s)`);
       await loadGraph();
@@ -1091,10 +1463,7 @@
       setBanner("Comparison complete");
     }
 
-    async function loadEvalSummary() {
-      const res = await fetch("/eval/latest");
-      if (!res.ok) return;
-      const data = await res.json();
+    function renderEvalReport(data) {
       const s = data.summary || {};
       const rows = [
         ["Conflict Resolution Accuracy", `${Math.round((s.conflict_decision_accuracy || 0) * 100)}% (${s.conflict_correct}/${s.conflict_total})`],
@@ -1108,6 +1477,83 @@
       tbody.innerHTML = rows
         .map(([k, v]) => `<tr><td class="px-3 py-2 text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950">${k}</td><td class="px-3 py-2 font-mono text-right text-slate-900 dark:text-slate-100">${v}</td></tr>`)
         .join("");
+
+      const cases = data.cases || [];
+      document.getElementById("eval-case-count").textContent = `${cases.length} cases`;
+      const casesEl = document.getElementById("eval-cases");
+      casesEl.innerHTML = "";
+      cases.forEach((c) => {
+        const div = document.createElement("div");
+        div.className = "p-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 text-[11px] space-y-0.5";
+        const badgeCls = c.passed
+          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+          : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800";
+        div.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-semibold ${badgeCls}">${c.passed ? "PASS" : "FAIL"}</span>
+            <span class="font-mono text-slate-400">${c.type} &middot; ${c.latency_ms} ms</span>
+          </div>
+          <div class="text-slate-800 dark:text-slate-200 font-medium">${c.input}</div>
+          <div class="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">expected: ${JSON.stringify(c.expected)}</div>
+        `;
+        casesEl.appendChild(div);
+      });
+    }
+
+    async function loadEvalSummary() {
+      const res = await apiFetch("/eval/latest");
+      if (!res.ok) return;
+      renderEvalReport(await res.json());
+    }
+
+    async function runEvalBenchmark(useLive) {
+      setBanner("Running evaluation benchmark...", true);
+      const res = await apiFetch("/eval/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ use_live_llm: useLive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner(data.detail || "Evaluation failed");
+        return;
+      }
+      renderEvalReport(data);
+      setBanner("Evaluation complete");
+    }
+
+    async function exportAudit(fmt) {
+      const asOf = document.getElementById("as-of-input").value.trim();
+      const params = new URLSearchParams({ format: fmt });
+      if (asOf) params.set("as_of", asOf);
+      const res = await apiFetch(`/memories/export?${params.toString()}`);
+      if (!res.ok) {
+        setBanner("Export failed");
+        return;
+      }
+      const text = await res.text();
+      const blob = new Blob([text], { type: fmt === "markdown" ? "text/markdown" : "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `memorymesh_${getWorkspaceId()}.${fmt === "markdown" ? "md" : "json"}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBanner(`Exported ${fmt} report`);
+    }
+
+    async function loadHealth() {
+      const res = await apiFetch("/health");
+      if (!res.ok) return;
+      const data = await res.json();
+      const liveBtn = document.getElementById("live-demo-btn");
+      if (!data.llm_key_configured) {
+        liveBtn.title = "Server API key not configured; add your own key or use Load Sample.";
+      } else {
+        liveBtn.title = `Run step-by-step using ${data.llm_provider}`;
+      }
     }
 
     document.addEventListener("keydown", (evt) => {
@@ -1120,21 +1566,14 @@
         qInput.focus();
         qInput.select();
       } else if (evt.key === "Escape") {
+        closeByokModal();
         closeNodeInspector();
       }
     });
 
-    async function loadHealth() {
-      const res = await apiFetch("/health");
-      if (!res.ok) return;
-      const data = await res.json();
-      const liveBtn = document.getElementById("live-demo-btn");
-      if (!data.llm_key_configured) {
-        liveBtn.title = "Server API key not configured; Load Sample still works offline.";
-      }
-    }
-
     renderWorkspaceBadge();
+    updateByokIndicator();
+    onScenarioChange();
     applyTheme(localStorage.getItem("memorymesh-theme") || "light");
     loadHealth();
     loadGraph();

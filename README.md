@@ -198,17 +198,21 @@ MemoryMesh ships with a 7-step intentional conflict scenario (`demo/conflict_sce
 | :--- | :--- | :--- |
 | `GET` | `/` | Interactive Memory Graph & Conflict Workbench |
 | `GET` | `/health` | Database connectivity and active LLM provider check |
+| `POST` | `/memories/preview` | Dry-run extraction and conflict classification without mutating storage |
 | `POST` | `/memories/ingest` | Extract claims, resolve conflicts, propagate dependencies, and log provenance |
 | `GET` | `/memories` | List memories with optional `status`, `subject`, and `as_of` filters |
 | `GET` | `/memories/graph` | Return graph nodes and typed edges with optional `as_of` snapshot |
+| `GET` | `/memories/export` | Download workspace snapshot and provenance audit report (`json` or `markdown`) |
 | `GET` | `/memories/{id}` | Detailed memory record with edges and provenance |
 | `GET` | `/memories/{id}/provenance` | Chronological provenance audit trail |
 | `POST` | `/memories/{id}/resolve-dependency` | Clear `dependency_flag` and transition `needs_review` memories |
+| `POST` | `/memories/{id}/adjudicate` | Accept or reject a `disputed` memory and settle `CONTRADICTS` rivals |
 | `POST` | `/query` | Context-aware, temporally grounded retrieval and synthesis |
 | `POST` | `/query/compare` | Side-by-side comparison of Standard Vector Retrieval vs. MemoryMesh |
-| `POST` | `/demo/run` | Execute the intentional conflict scenario (`use_live_llm` toggleable) |
+| `POST` | `/demo/run` | Execute an intentional conflict scenario (`payment_gateway`, `company_policy`, `personal_assistant`) |
 | `POST` | `/demo/reset` | Clear relational records and Chroma vectors |
 | `GET` | `/eval/latest` | Return latest benchmark metrics JSON |
+| `POST` | `/eval/run` | Run the evaluation benchmark and return updated metrics and case breakdown |
 
 ---
 

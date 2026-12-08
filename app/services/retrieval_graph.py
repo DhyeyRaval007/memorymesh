@@ -51,6 +51,14 @@ def _infer_context_from_question(question: str, explicit_context: dict[str, Any]
         region_match = re.search(r"\b(us-east|us-west|eu-west|eu-central|ap-south)\b", lowered)
         if region_match:
             merged["region"] = region_match.group(1)
+    if "team" not in merged:
+        team_match = re.search(r"\b(platform|general)\b", lowered)
+        if team_match:
+            merged["team"] = team_match.group(1)
+    if "mode" not in merged:
+        mode_match = re.search(r"\b(travel|daily)\b", lowered)
+        if mode_match:
+            merged["mode"] = mode_match.group(1)
     return merged
 
 

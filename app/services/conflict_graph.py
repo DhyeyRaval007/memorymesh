@@ -44,13 +44,138 @@ def ensure_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _contexts_overlap(ctx_a: dict[str, Any], ctx_b: dict[str, Any]) -> bool:
+def contexts_overlap(ctx_a: dict[str, Any], ctx_b: dict[str, Any]) -> bool:
     if not ctx_a or not ctx_b:
         return True
     shared_keys = set(ctx_a.keys()) & set(ctx_b.keys())
     if not shared_keys:
         return True
     return all(str(ctx_a[k]).strip().lower() == str(ctx_b[k]).strip().lower() for k in shared_keys)
+
+
+def collect_candidates_for_claim(
+    db: Session,
+    vector_store: MemoryVectorStore,
+    claim: ExtractedClaim,
+    workspace_id: str,
+) -> list[dict[str, Any]]:
+    candidate_ids: list[str] = []
+    seen: set[str] = set()
+
+    for match in vector_store.search(
+        query_text=claim.claim_text,
+        top_k=5,
+        status=MemoryStatus.ACTIVE.value,
+        workspace_id=workspace_id,
+    ):
+        if match.memory_id not in seen:
+            seen.add(match.memory_id)
+            candidate_ids.append(match.memory_id)
+
+    subject_rows = db.scalars(
+        select(Memory).where(
+            Memory.workspace_id == workspace_id,
+            Memory.subject == claim.subject,
+            Memory.status.in_(
+                [
+                    MemoryStatus.ACTIVE.value,
+                    MemoryStatus.DISPUTED.value,
+                    MemoryStatus.NEEDS_REVIEW.value,
+                ]
+            ),
+        )
+    ).all()
+    for row in subject_rows:
+        if row.id not in seen:
+            seen.add(row.id)
+            candidate_ids.append(row.id)
+
+    candidates: list[dict[str, Any]] = []
+    if candidate_ids:
+        rows = db.scalars(
+            select(Memory).where(
+                Memory.workspace_id == workspace_id,
+                Memory.id.in_(candidate_ids),
+            )
+        ).all()
+        for row in rows:
+            if row.status in (
+                MemoryStatus.ACTIVE.value,
+                MemoryStatus.DISPUTED.value,
+                MemoryStatus.NEEDS_REVIEW.value,
+            ):
+                candidates.append(
+                    {
+                        "id": row.id,
+                        "subject": row.subject,
+                        "predicate": row.predicate,
+                        "object_value": row.object_value,
+                        "claim_text": row.claim_text,
+                        "context": row.context,
+                        "status": row.status,
+                        "confidence": row.confidence,
+                        "valid_from": ensure_utc(row.valid_from).isoformat(),
+                    }
+                )
+    return candidates
+
+
+def find_dependent_memories(db: Session, root_memory_ids: list[str]) -> list[Memory]:
+    dependents: list[Memory] = []
+    visited: set[str] = set(root_memory_ids)
+    queue: deque[str] = deque(root_memory_ids)
+
+    while queue:
+        target_id = queue.popleft()
+        dep_edges = db.scalars(
+            select(MemoryEdge).where(
+                MemoryEdge.target_id == target_id,
+                MemoryEdge.relation_type == EdgeType.DEPENDS_ON.value,
+            )
+        ).all()
+
+        for edge in dep_edges:
+            if edge.source_id in visited:
+                continue
+            visited.add(edge.source_id)
+            dependent = db.get(Memory, edge.source_id)
+            if dependent is None or dependent.status not in (
+                MemoryStatus.ACTIVE.value,
+                MemoryStatus.DISPUTED.value,
+            ):
+                continue
+            dependents.append(dependent)
+            queue.append(dependent.id)
+
+    return dependents
+
+
+def propagate_dependency_flags(
+    db: Session,
+    vector_store: MemoryVectorStore,
+    root_memory_ids: list[str],
+    event_time: datetime,
+) -> list[str]:
+    flagged_ids: list[str] = []
+    for dependent in find_dependent_memories(db, root_memory_ids):
+        dependent.dependency_flag = True
+        dependent.status = MemoryStatus.NEEDS_REVIEW.value
+        dependent.updated_at = event_time
+        db.add(
+            ProvenanceLog(
+                memory_id=dependent.id,
+                source_name="dependency_propagator",
+                source_reliability=1.0,
+                raw_input="Upstream memory transitioned.",
+                action_taken=ProvenanceAction.FLAGGED.value,
+                reasoning="Flagged for review because an upstream dependency was updated or invalidated.",
+                timestamp=event_time,
+            )
+        )
+        vector_store.update_status(dependent.id, MemoryStatus.NEEDS_REVIEW.value)
+        flagged_ids.append(dependent.id)
+
+    return flagged_ids
 
 
 def _link_extracted_dependencies(
@@ -83,57 +208,6 @@ def _link_extracted_dependencies(
                     created_at=memory.valid_from,
                 )
             )
-
-
-def _propagate_dependency_flags(
-    db: Session,
-    vector_store: MemoryVectorStore,
-    root_memory_ids: list[str],
-    event_time: datetime,
-) -> list[str]:
-    flagged_ids: list[str] = []
-    visited: set[str] = set(root_memory_ids)
-    queue: deque[str] = deque(root_memory_ids)
-
-    while queue:
-        target_id = queue.popleft()
-        dep_edges = db.scalars(
-            select(MemoryEdge).where(
-                MemoryEdge.target_id == target_id,
-                MemoryEdge.relation_type == EdgeType.DEPENDS_ON.value,
-            )
-        ).all()
-
-        for edge in dep_edges:
-            if edge.source_id in visited:
-                continue
-            visited.add(edge.source_id)
-            dependent = db.get(Memory, edge.source_id)
-            if dependent is None or dependent.status not in (
-                MemoryStatus.ACTIVE.value,
-                MemoryStatus.DISPUTED.value,
-            ):
-                continue
-
-            dependent.dependency_flag = True
-            dependent.status = MemoryStatus.NEEDS_REVIEW.value
-            dependent.updated_at = event_time
-            db.add(
-                ProvenanceLog(
-                    memory_id=dependent.id,
-                    source_name="dependency_propagator",
-                    source_reliability=1.0,
-                    raw_input=f"Upstream memory {target_id} transitioned.",
-                    action_taken=ProvenanceAction.FLAGGED.value,
-                    reasoning=f"Flagged for review because dependency '{target_id}' was updated or invalidated.",
-                    timestamp=event_time,
-                )
-            )
-            vector_store.update_status(dependent.id, MemoryStatus.NEEDS_REVIEW.value)
-            flagged_ids.append(dependent.id)
-            queue.append(dependent.id)
-
-    return flagged_ids
 
 
 def build_ingestion_graph(
@@ -171,68 +245,13 @@ def build_ingestion_graph(
 
     def retrieve_candidates_node(state: IngestionGraphState) -> dict[str, Any]:
         claim = state["current_claim"]
-        workspace_id = state["workspace_id"]
         assert claim is not None
-
-        candidate_ids: list[str] = []
-        seen: set[str] = set()
-
-        for match in vector_store.search(
-            query_text=claim.claim_text,
-            top_k=5,
-            status=MemoryStatus.ACTIVE.value,
-            workspace_id=workspace_id,
-        ):
-            if match.memory_id not in seen:
-                seen.add(match.memory_id)
-                candidate_ids.append(match.memory_id)
-
-        subject_rows = db.scalars(
-            select(Memory).where(
-                Memory.workspace_id == workspace_id,
-                Memory.subject == claim.subject,
-                Memory.status.in_(
-                    [
-                        MemoryStatus.ACTIVE.value,
-                        MemoryStatus.DISPUTED.value,
-                        MemoryStatus.NEEDS_REVIEW.value,
-                    ]
-                ),
-            )
-        ).all()
-        for row in subject_rows:
-            if row.id not in seen:
-                seen.add(row.id)
-                candidate_ids.append(row.id)
-
-        candidates: list[dict[str, Any]] = []
-        if candidate_ids:
-            rows = db.scalars(
-                select(Memory).where(
-                    Memory.workspace_id == workspace_id,
-                    Memory.id.in_(candidate_ids),
-                )
-            ).all()
-            for row in rows:
-                if row.status in (
-                    MemoryStatus.ACTIVE.value,
-                    MemoryStatus.DISPUTED.value,
-                    MemoryStatus.NEEDS_REVIEW.value,
-                ):
-                    candidates.append(
-                        {
-                            "id": row.id,
-                            "subject": row.subject,
-                            "predicate": row.predicate,
-                            "object_value": row.object_value,
-                            "claim_text": row.claim_text,
-                            "context": row.context,
-                            "status": row.status,
-                            "confidence": row.confidence,
-                            "valid_from": ensure_utc(row.valid_from).isoformat(),
-                        }
-                    )
-
+        candidates = collect_candidates_for_claim(
+            db=db,
+            vector_store=vector_store,
+            claim=claim,
+            workspace_id=state["workspace_id"],
+        )
         return {"candidates": candidates}
 
     def classify_conflict_node(state: IngestionGraphState) -> dict[str, Any]:
@@ -448,7 +467,7 @@ def build_ingestion_graph(
             is_disputed = (
                 decision.is_contradiction
                 and target is not None
-                and _contexts_overlap(claim.context, target.context)
+                and contexts_overlap(claim.context, target.context)
             )
             new_status = MemoryStatus.DISPUTED.value if is_disputed else MemoryStatus.ACTIVE.value
             new_memory = Memory(
@@ -538,7 +557,7 @@ def build_ingestion_graph(
 
         flagged_ids: list[str] = []
         if invalidated:
-            flagged_ids = _propagate_dependency_flags(
+            flagged_ids = propagate_dependency_flags(
                 db=db,
                 vector_store=vector_store,
                 root_memory_ids=invalidated,

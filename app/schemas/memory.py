@@ -102,9 +102,26 @@ class IngestResponse(BaseModel):
     results: list[IngestedClaimResult]
 
 
+class PreviewClaimImpact(BaseModel):
+    claim: ExtractedClaim
+    action_taken: str
+    predicted_status: str
+    reasoning: str
+    target_memory_id: str | None = None
+    target_claim_text: str | None = None
+    will_flag_dependent_ids: list[str] = Field(default_factory=list)
+    will_flag_claims: list[str] = Field(default_factory=list)
+
+
+class PreviewIngestResponse(BaseModel):
+    raw_input: str
+    source_name: str
+    extracted_count: int
+    previews: list[PreviewClaimImpact]
+
+
 class GraphNodeResponse(BaseModel):
     id: str
-    workspace_id: str = "default"
     subject: str
     predicate: str
     object_value: str
@@ -136,6 +153,12 @@ class ResolveDependencyRequest(BaseModel):
     new_status: Literal["active", "historical"] = "active"
     reason: str = Field(default="Reviewed upstream dependency change.", min_length=1)
     source_name: str = Field(default="reviewer", min_length=1, max_length=255)
+
+
+class ResolveConflictRequest(BaseModel):
+    decision: Literal["accept", "reject"]
+    reason: str = Field(default="Adjudicated disputed claim.", min_length=1)
+    source_name: str = Field(default="adjudicator", min_length=1, max_length=255)
 
 
 class QueryRequest(BaseModel):
@@ -176,6 +199,7 @@ class QueryCompareResponse(BaseModel):
 
 
 class DemoRunRequest(BaseModel):
+    scenario: Literal["payment_gateway", "company_policy", "personal_assistant"] = "payment_gateway"
     reset_first: bool = Field(default=True)
     use_live_llm: bool = Field(default=False)
 
@@ -191,7 +215,12 @@ class DemoStepResult(BaseModel):
 
 
 class DemoRunResponse(BaseModel):
+    scenario: str
     steps_executed: int
     mode: str
     steps: list[DemoStepResult]
     graph: MemoryGraphResponse
+
+
+class EvalRunRequest(BaseModel):
+    use_live_llm: bool = Field(default=False)

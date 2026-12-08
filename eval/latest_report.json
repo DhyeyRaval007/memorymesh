@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T11:40:57.506875+00:00",
+  "generated_at": "2026-12-08T16:26:07.465756+00:00",
   "mode": "deterministic",
   "summary": {
     "conflict_decision_accuracy": 1.0,
@@ -11,10 +11,10 @@
     "temporal_accuracy": 1.0,
     "temporal_passed": 2,
     "temporal_total": 2,
-    "ingest_latency_p50_ms": 29.56,
-    "ingest_latency_p95_ms": 65.08,
-    "query_latency_p50_ms": 7.57,
-    "query_latency_p95_ms": 8.83
+    "ingest_latency_p50_ms": 31.2,
+    "ingest_latency_p95_ms": 74.34,
+    "query_latency_p50_ms": 8.23,
+    "query_latency_p95_ms": 8.97
   },
   "cases": [
     {
@@ -24,7 +24,7 @@
       "expected": "CREATED:active",
       "actual": "CREATED:active",
       "passed": true,
-      "latency_ms": 58.83
+      "latency_ms": 74.34
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -33,7 +33,7 @@
       "expected": "COEXIST:active",
       "actual": "COEXIST:active",
       "passed": true,
-      "latency_ms": 22.83
+      "latency_ms": 24.97
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -42,7 +42,7 @@
       "expected": "COEXIST:active",
       "actual": "COEXIST:active",
       "passed": true,
-      "latency_ms": 22.41
+      "latency_ms": 25.01
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -51,7 +51,7 @@
       "expected": "REPLACE:active",
       "actual": "REPLACE:active",
       "passed": true,
-      "latency_ms": 40.33
+      "latency_ms": 38.3
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -60,7 +60,7 @@
       "expected": "MODIFY:active",
       "actual": "MODIFY:active",
       "passed": true,
-      "latency_ms": 33.41
+      "latency_ms": 34.73
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -69,7 +69,7 @@
       "expected": "REJECT:rejected",
       "actual": "REJECT:rejected",
       "passed": true,
-      "latency_ms": 13.83
+      "latency_ms": 13.1
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -78,7 +78,7 @@
       "expected": "COEXIST:disputed",
       "actual": "COEXIST:disputed",
       "passed": true,
-      "latency_ms": 29.56
+      "latency_ms": 31.2
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -93,7 +93,7 @@
         "Payment gateway runs Stripe v3 with 3DS2 enforced in us-east."
       ],
       "passed": true,
-      "latency_ms": 8.61
+      "latency_ms": 8.1
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -106,7 +106,7 @@
         "Payment gateway uses Adyen SEPA in eu-west."
       ],
       "passed": true,
-      "latency_ms": 7.24
+      "latency_ms": 8.32
     },
     {
       "episode": "payment_gateway_migration_and_conflicts",
@@ -120,7 +120,7 @@
         "Checkout service depends on payment gateway integration."
       ],
       "passed": true,
-      "latency_ms": 6.93
+      "latency_ms": 8.23
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -129,7 +129,7 @@
       "expected": "CREATED:active",
       "actual": "CREATED:active",
       "passed": true,
-      "latency_ms": 65.08
+      "latency_ms": 63.84
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -138,7 +138,7 @@
       "expected": "REPLACE:active",
       "actual": "REPLACE:active",
       "passed": true,
-      "latency_ms": 37.2
+      "latency_ms": 32.57
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -147,7 +147,7 @@
       "expected": "REJECT:rejected",
       "actual": "REJECT:rejected",
       "passed": true,
-      "latency_ms": 21.66
+      "latency_ms": 25.55
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -156,7 +156,7 @@
       "expected": "COEXIST:active",
       "actual": "COEXIST:active",
       "passed": true,
-      "latency_ms": 20.4
+      "latency_ms": 27.46
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -170,7 +170,7 @@
         "Analytics worker uses Redis 7 in production."
       ],
       "passed": true,
-      "latency_ms": 8.83
+      "latency_ms": 8.97
     },
     {
       "episode": "database_upgrade_and_dedup",
@@ -183,7 +183,7 @@
         "Primary database runs PostgreSQL 14 in production."
       ],
       "passed": true,
-      "latency_ms": 7.57
+      "latency_ms": 8.06
     }
   ]
 }

@@ -4,12 +4,19 @@ import re
 import threading
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
 
 from fastapi import Header, HTTPException, Request
 
 from app.config import get_settings
 
 _WORKSPACE_PATTERN = re.compile(r"[^a-zA-Z0-9_-]")
+
+
+@dataclass(frozen=True)
+class LLMOverride:
+    provider: str | None = None
+    api_key: str | None = None
 
 
 def sanitize_workspace_id(raw: str | None) -> str:
@@ -19,6 +26,17 @@ def sanitize_workspace_id(raw: str | None) -> str:
 
 def get_workspace_id(x_workspace_id: str | None = Header(default="default")) -> str:
     return sanitize_workspace_id(x_workspace_id)
+
+
+def get_llm_override(
+    x_llm_provider: str | None = Header(default=None),
+    x_llm_api_key: str | None = Header(default=None),
+) -> LLMOverride:
+    provider = (x_llm_provider or "").strip().lower() or None
+    if provider not in (None, "gemini", "openai"):
+        raise HTTPException(status_code=400, detail="Unsupported X-LLM-Provider. Use 'gemini' or 'openai'.")
+    api_key = (x_llm_api_key or "").strip() or None
+    return LLMOverride(provider=provider, api_key=api_key)
 
 
 class SlidingWindowRateLimiter:
